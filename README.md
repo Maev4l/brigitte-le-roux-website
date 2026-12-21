@@ -31,7 +31,8 @@ brigitte-leroux-website/
 ├── docs/superpowers/
 │   ├── specs/                         # design specs
 │   └── plans/                         # implementation plans (one per shipped slice)
-├── CLAUDE.md                          # detailed engineering notes
+├── AGENTS.md                          # detailed engineering notes, for any coding agent
+├── CLAUDE.md                          # imports AGENTS.md for Claude Code
 └── .github/workflows/                 # deploy-website.yml (Actions auto-deploy)
 ```
 
@@ -172,7 +173,7 @@ disambiguate via descriptive names (e.g. `Reviews_Hjellbrekke_2005.pdf`,
 not just `review.pdf`).
 
 The Sveltia CMS frontend (`public/cms/`) IS tracked in git, because it's
-CODE rather than media — see `CLAUDE.md` for details.
+CODE rather than media — see `AGENTS.md` for details.
 
 ## Infrastructure
 
@@ -205,4 +206,4 @@ are pre-existing and looked up via data sources.
 
 - Design specs: `docs/superpowers/specs/`
 - Implementation plans: `docs/superpowers/plans/`
-- Detailed engineering notes: `CLAUDE.md`
+- Detailed engineering notes: `AGENTS.md`
