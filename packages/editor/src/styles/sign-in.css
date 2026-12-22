@@ -1,0 +1,26 @@
+.login { flex: 1; max-width: 488px; margin: 0 auto; padding: 6vh 24px 24px; width: 100%; }
+.login h1 {
+  font-family: var(--font-display); font-size: 42px; font-weight: 300; line-height: 1.1;
+  font-variation-settings: 'opsz' 144; letter-spacing: -0.025em; margin: 0 0 22px;
+}
+.login label { display: block; font-weight: 600; margin: 0 0 6px; }
+.login input {
+  width: 100%; padding: 12px 16px; background: #fff; border: 1px solid var(--field-border);
+  border-radius: 6px; margin: 0 0 22px;
+}
+.login input[aria-invalid='true'] { border-color: var(--accent-dark); border-width: 2px; }
+.login .btn { width: 100%; }
+.login p { margin: 0 0 18px; }
+.login .step { color: var(--text-muted); margin: 0 0 6px; }
+.login .problem {
+  color: var(--accent-dark); font-weight: 600; background: var(--paper);
+  border: 1px solid var(--accent-dark); border-radius: 6px; padding: 12px 16px; margin: 0 0 22px;
+}
+.login .qr { display: block; width: 200px; height: 200px; margin: 0 0 22px; border: 1px solid var(--border); }
+.login .key {
+  font-weight: 600; letter-spacing: 0.08em; overflow-wrap: anywhere;
+  background: var(--paper); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px;
+}
+@media (max-width: 899px) {
+  .login h1 { font-size: 34px; }
+}

@@ -56,3 +56,27 @@ resource "aws_route53_record" "cms_aaaa" {
     evaluate_target_health = false
   }
 }
+
+resource "aws_route53_record" "editor" {
+  zone_id = var.hosted_zone_id
+  name    = local.editor_domain
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.editor.domain_name
+    zone_id                = aws_cloudfront_distribution.editor.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "editor_aaaa" {
+  zone_id = var.hosted_zone_id
+  name    = local.editor_domain
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_cloudfront_distribution.editor.domain_name
+    zone_id                = aws_cloudfront_distribution.editor.hosted_zone_id
+    evaluate_target_health = false
+  }
+}

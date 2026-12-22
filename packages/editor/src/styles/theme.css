@@ -1,0 +1,38 @@
+/* Same fonts and colours as the public site; the fonts are imported so Vite copies them. */
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../../../website/public/fonts/fraunces-variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../../../website/public/fonts/fraunces-italic-variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('../../../website/public/fonts/bricolage-grotesque-variable.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #f3ede1;
+  --text: #1a1612;
+  --text-muted: #4a4138;
+  --border: #c8bfad;
+  --accent: #b22222;
+  --paper: #fbf8f1;
+  --accent-dark: #8f1a1a;
+  --ins: #f3d9c8;
+  --ok: #2f5d3a;
+  --field-border: #8d8371;
+  --placeholder: #6a6053;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-ui: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+}

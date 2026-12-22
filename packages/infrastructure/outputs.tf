@@ -33,3 +33,28 @@ output "cloudfront_logs_bucket_name" {
   value       = aws_s3_bucket.cloudfront_logs.id
   description = "S3 bucket holding CloudFront access logs (Parquet under raw/site/, raw/cms/)."
 }
+
+output "editor_url" {
+  value       = "https://${local.editor_domain}/"
+  description = "Editing page."
+}
+
+output "editor_page_bucket_name" {
+  value       = aws_s3_bucket.editor_page.id
+  description = "Bucket holding the built editing page."
+}
+
+output "editor_distribution_id" {
+  value       = aws_cloudfront_distribution.editor.id
+  description = "Editing page CloudFront distribution ID (for cache invalidations)."
+}
+
+output "editor_user_pool_id" {
+  value       = aws_cognito_user_pool.editor.id
+  description = "Cognito user pool of the editing page."
+}
+
+output "editor_user_pool_client_id" {
+  value       = aws_cognito_user_pool_client.editor.id
+  description = "App client of the editing page."
+}

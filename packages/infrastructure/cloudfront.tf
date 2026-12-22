@@ -1,4 +1,6 @@
 # Pre-existing ACM certificate for brigitte-le-roux.com (us-east-1, CloudFront requirement).
+# It also covers *.brigitte-le-roux.com, so the site, cms. and edition. distributions share it:
+# a renewal that drops the wildcard breaks HTTPS on both subdomains.
 data "aws_acm_certificate" "site_us_east_1" {
   provider    = aws.us_east_1
   domain      = var.domain_name
@@ -78,13 +80,6 @@ resource "aws_cloudfront_distribution" "site" {
 # One viewer-request CloudFront function handles SPA routing for the S3
 # behavior (see cloudfront-cms-function.js).
 # ---------------------------------------------------------------------------
-
-data "aws_acm_certificate" "cms_us_east_1" {
-  provider    = aws.us_east_1
-  domain      = "cms.brigitte-le-roux.com"
-  statuses    = ["ISSUED"]
-  most_recent = true
-}
 
 # Separate OAC from the main site's. CloudFront → S3 SigV4 signing requires
 # the OAC's parent distribution ARN to match the bucket policy condition;
@@ -203,7 +198,7 @@ resource "aws_cloudfront_distribution" "cms" {
   }
 
   viewer_certificate {
-    acm_certificate_arn      = data.aws_acm_certificate.cms_us_east_1.arn
+    acm_certificate_arn      = data.aws_acm_certificate.site_us_east_1.arn
     minimum_protocol_version = "TLSv1.2_2021"
     ssl_support_method       = "sni-only"
   }

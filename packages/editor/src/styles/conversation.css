@@ -1,0 +1,14 @@
+.file {
+  display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%;
+  background: var(--paper); border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 16px; margin-top: 10px;
+}
+.file > span { min-width: 0; overflow-wrap: anywhere; }
+.file small { display: block; color: var(--text-muted); font-size: 16px; }
+.file small.problem { color: var(--accent-dark); font-weight: 600; }
+.attached .file { margin-top: 0; }
+.turn p + ul, .turn ul + p, .turn p + ol, .turn ol + p { margin-top: 0; }
+.turn ul, .turn ol { margin: 0 0 10px; padding-left: 1.4em; overflow-wrap: anywhere; }
+.turn a { color: var(--accent-dark); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.notice { margin: 12px 0 0; color: var(--accent-dark); font-weight: 600; overflow-wrap: anywhere; }
+.log > .notice { max-width: 62ch; }

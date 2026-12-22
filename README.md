@@ -4,7 +4,8 @@ Personal academic site for Brigitte Le Roux — researcher in Geometric Data
 Analysis at MAP5 (Université Paris Cité) and CEVIPOF / CNRS. Bilingual
 (French default, English at `/en/...`). Static Astro build served from S3 +
 CloudFront at `https://brigitte-le-roux.com/`. Editor self-service via a
-Sveltia CMS at `https://cms.brigitte-le-roux.com/`.
+Sveltia CMS at `https://cms.brigitte-le-roux.com/`, and by conversation
+through an assistant page at `https://edition.brigitte-le-roux.com/`.
 
 ## Layout
 
@@ -24,9 +25,11 @@ brigitte-leroux-website/
 │   │   │   ├── data/                  # binaries (gitignored; S3 canonical)
 │   │   │   └── favicon.{svg,ico}      # tracked
 │   │   └── scripts/                   # deploy.sh, pull-public.sh
+│   ├── editor/                        # React + Vite editing page (French, chat + panel)
 │   ├── functions/                     # AWS Lambdas (Node.js 22, arm64)
 │   │   ├── github-gateway/            # Cognito-authenticated proxy to GitHub
-│   │   └── media-manager/             # Issues S3 upload creds (LWA + Hono)
+│   │   ├── media-manager/             # Issues S3 upload creds (LWA + Hono)
+│   │   └── editor/                    # Assistant back end (LWA + Hono, streamed, Bedrock)
 │   └── infrastructure/                # Terraform (S3, CloudFront, Cognito, API GW)
 ├── docs/superpowers/
 │   ├── specs/                         # design specs
@@ -56,6 +59,37 @@ cms.brigitte-le-roux.com/cms/                  brigitte-le-roux.com
                   │ Astro build + S3 sync + CF invalidate
 ```
 
+## Editing page (assistant)
+
+`https://edition.brigitte-le-roux.com/` lets the owner change the site by
+conversation, check each change as before and after in a side panel, and
+publish with one click. Owner's guide (deploying, accounts, model and daily
+limit, checks): `docs/editing-page-owner-guide.md`. End-user guide in French:
+`docs/guide-modifier-mon-site.md`.
+
+- **Page** — `packages/editor/`, built by `make editor-deploy` into its own
+  private S3 bucket; sign-in is its own Cognito pool (password + TOTP).
+- **Function** — `packages/functions/editor/` behind a Lambda function URL,
+  on the same CloudFront distribution as the page. It runs a Bedrock Converse
+  tool loop (`lib/assistant/`, rules in `instructions.md`), streams progress,
+  and keeps conversations, drafts and uploaded files in a private S3 bucket.
+- **Draft** — a list of operations (`lib/draft/`), replayed on the current
+  `main` at publish time, so a change made elsewhere is never overwritten.
+  Publishing commits through the existing GitHub App (`lib/github/`), which
+  triggers the normal deploy workflow. Nothing is published before the click.
+- **Content rules** — `packages/website/src/content/rules.mjs` holds the
+  content schemas shared by the site build and the function (zod is passed in,
+  the file imports nothing). Change a schema there, not in two places.
+- **Evals** — `yarn --cwd packages/functions/editor evals` runs the assistant
+  against a real model.
+- Files published through the page land in `data/` of the site bucket and are
+  not on the owner's computer, so `packages/website/scripts/deploy.sh` syncs
+  `data/` without `--delete`.
+
+Infrastructure is in `packages/infrastructure/editor.tf`; the page is
+served with the site's own ACM certificate (us-east-1), which must also cover
+`*.brigitte-le-roux.com`.
+
 ## Install & run
 
 ```bash
@@ -69,8 +103,12 @@ make frontend-deploy                       # build + S3 sync + CloudFront invali
 make backend-build                         # build Lambda ZIPs (esbuild + zip)
 make backend-deploy                        # backend-build + terraform apply
 
+make editor-deploy                         # build the editing page, sync, invalidate
+
 make infra-plan                            # terraform plan
 make infra-apply                           # terraform apply
+
+make check-website | check-functions | check-editor-function | check-editor | check-infra
 ```
 
 The root `Makefile` targets delegate to per-package commands via
@@ -182,6 +220,10 @@ Terraform under `packages/infrastructure/`. Two CloudFront distributions:
 - **Public site** at `brigitte-le-roux.com` — serves Astro build output from S3.
 - **CMS** at `cms.brigitte-le-roux.com` — serves Sveltia from S3 + reverse-proxies `/api/*` to API Gateway.
 
+A third distribution serves the editing page at `edition.brigitte-le-roux.com`
+(private page bucket + the editor function), with its own Cognito pool and
+private bucket for conversations and drafts.
+
 Plus Cognito (single editor user, SRP login), HTTP API Gateway with
 JWT authorizer routing to two Lambdas, Route 53 records, IAM roles +
 policies, S3 bucket + bucket policies.
@@ -189,8 +231,8 @@ policies, S3 bucket + bucket policies.
 Remote Terraform state:
 `s3://global-tf-states/brigitte-le-roux-website/terraform.tfstate`
 (region `eu-central-1`, S3-native locking). Route 53 hosted zone and
-ACM certificates (`brigitte-le-roux.com` + `cms.brigitte-le-roux.com`)
-are pre-existing and looked up via data sources.
+the ACM certificate (`brigitte-le-roux.com` + `*.brigitte-le-roux.com`,
+shared by every distribution) are pre-existing and looked up via data sources.
 
 ## CI/CD
 

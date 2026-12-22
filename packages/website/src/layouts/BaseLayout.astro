@@ -10,13 +10,21 @@ import StructuredData from '../components/StructuredData.astro';
 
 const { title, locale = 'fr', description, keywords, mainClass = 'container' } = Astro.props;
 
+// Pages loaded once: used for the share image and the hreflang check.
+const allPages = import.meta.glob('../../content/pages/**/*.md', { eager: true });
+
 const strings = locale === 'en' ? enStrings : frStrings;
 const fullTitle = `${title} — ${strings.site.title}`;
 const metaDescription = description || strings.site.description;
 const metaKeywords = keywords || strings.site.keywords;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogLocale = locale === 'en' ? 'en_US' : 'fr_FR';
-const ogImage = new URL('/data/photoweb.jpg', Astro.site).href;
+
+// The share image is the portrait of the home page, so changing the photo there changes it everywhere.
+const homeFile = `home.${locale}.md`;
+const portrait = allPages[`../../content/pages/${homeFile}`]?.frontmatter?.portrait;
+if (!portrait?.src) throw new Error(`${homeFile} has no portrait.src: the share image comes from it`);
+const ogImage = new URL(portrait.src, Astro.site).href;
 
 // Derive the logical slug (content-collection key) from the current pathname:
 // strip the deploy base, strip the locale prefix, drop the trailing slash. The
@@ -34,7 +42,6 @@ const slug = locale === 'fr'
   : (stripped.replace(/^en\/?/, '').replace(/\/$/, '') || 'home');
 
 // Suppress hreflang for locales whose page doesn't exist (e.g. `bureau` is FR-only).
-const allPages = import.meta.glob('../../content/pages/**/*.md', { eager: true });
 const frExists = `../../content/pages/${slug}.fr.md` in allPages;
 const enExists = `../../content/pages/${slug}.en.md` in allPages;
 

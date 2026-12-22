@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mettre à jour mon site (maquette)</title>
+<style>
+@font-face{font-family:'Fraunces';src:url('/files/fraunces-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/fraunces-variable.woff2') format('woff2');font-weight:100 900}
+@font-face{font-family:'Bricolage Grotesque';src:url('/files/bricolage-grotesque-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/bricolage-grotesque-variable.woff2') format('woff2');font-weight:200 800}
+:root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--muted:#4a4138;--border:#c8bfad;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;
+--display:'Fraunces',Georgia,serif;--ui:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:400 18px/1.55 var(--ui);display:flex;flex-direction:column;height:100vh}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+
+/* Mockup controls: not part of the page */
+.mock{background:#24303a;color:#fff;padding:10px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:500 14px/1.3 system-ui,sans-serif}
+.mock b{margin-right:8px}
+.mock button{background:#3a4954;color:#fff;border:0;border-radius:4px;padding:7px 12px;cursor:pointer;font:inherit}
+.mock button[aria-pressed=true]{background:#fff;color:#24303a}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 32px 18px;border-bottom:1px solid var(--border)}
+.top .name{font:300 28px/1 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.02em}
+.top nav{display:flex;gap:28px;align-items:center;font-size:17px}
+.top a,.link{color:var(--text);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border);background:none;border:0;padding:10px 0;cursor:pointer}
+.top a:hover,.link:hover{text-decoration-color:var(--accent)}
+
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
+main.split{grid-template-columns:minmax(0,1fr) minmax(400px,44%)}
+.talk{display:flex;flex-direction:column;min-width:0;min-height:0}
+.log{flex:1;overflow:auto;padding:36px 32px 24px;width:100%;max-width:760px;margin:0 auto}
+.turn{margin:0 0 30px;max-width:62ch}
+.who{font-weight:650;font-size:16px;margin:0 0 4px;color:var(--muted)}
+.turn p{margin:0 0 10px}
+.turn.me .said{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:14px 18px;display:inline-block}
+.file{display:flex;align-items:center;gap:14px;background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:12px 16px;margin-top:10px;width:fit-content}
+.file small{color:var(--muted);font-size:16px;display:block}
+.busy{display:flex;align-items:center;gap:14px;color:var(--muted)}
+.dots{display:flex;gap:5px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--muted);animation:p 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes p{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
+
+.compose{border-top:1px solid var(--border);padding:20px 32px 26px}
+.compose>div{max-width:696px;margin:0 auto}
+.compose textarea{width:100%;min-height:84px;resize:vertical;background:#fff;border:1px solid #8d8371;border-radius:6px;padding:14px 16px;display:block}
+.compose textarea::placeholder{color:#6a6053}
+.acts{display:flex;justify-content:space-between;gap:16px;margin-top:14px}
+.btn{min-height:54px;padding:12px 24px;border-radius:6px;border:1px solid #8d8371;background:var(--paper);cursor:pointer;font-weight:550}
+.btn:hover{background:#fff}
+.btn.dark{background:var(--text);border-color:var(--text);color:#fff}.btn.dark:hover{background:#3a332b}
+.btn[disabled]{opacity:.5;cursor:default}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:64px;width:100%}
+.btn.go:hover{background:var(--accent-dark)}
+
+.start{flex:1;overflow:auto;max-width:760px;margin:0 auto;width:100%;padding:6vh 32px 24px}
+.start h1{font:300 46px/1.08 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance}
+.start p{margin:0 0 30px;max-width:56ch}
+/* Home: the question and the chat box form one centred block */
+body[data-now=accueil] .talk{justify-content:center;padding-bottom:8vh}
+body[data-now=accueil] .start{flex:none;padding:0 32px}
+body[data-now=accueil] .start p{margin-bottom:26px}
+body[data-now=accueil] .compose{border-top:0;padding-top:0}
+body[data-now=accueil] .compose textarea{min-height:130px}
+
+.panel{background:var(--paper);border-left:1px solid var(--border);display:flex;flex-direction:column;min-width:0;min-height:0}
+.panel .scroll{flex:1;overflow:auto;padding:34px 32px 20px}
+.panel h2{font:400 31px/1.15 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.015em;margin:0 0 6px}
+.panel .sum{color:var(--muted);margin:0 0 26px}
+.page{border-top:1px solid var(--border);padding:20px 0 12px}
+.page h3{font:650 18px/1.3 var(--ui);margin:0 0 12px}
+.chg{margin:0 0 18px}
+.chg p{font:400 19px/1.5 var(--display);margin:0 0 4px}
+.chg p.lang{font:400 16px/1.5 var(--ui);color:var(--muted)}
+del{color:var(--muted);text-decoration-thickness:1.5px}
+ins{text-decoration:none;background:var(--ins);padding:1px 4px;border-radius:3px;font-weight:600}
+.foot{border-top:1px solid var(--border);padding:20px 32px 12px;text-align:center}
+.foot .link{margin-top:8px}
+.note{margin:12px 0 0;font-size:16px;color:var(--muted)}
+.tick{color:var(--ok)}
+.err h2{color:var(--accent-dark)}
+
+.login{flex:1;overflow:auto;max-width:488px;margin:0 auto;padding:6vh 24px 24px;width:100%}
+.login h1{font:300 42px/1.1 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.025em;margin:0 0 22px}
+.login label{display:block;font-weight:600;margin:0 0 6px}
+.login input{width:100%;min-height:56px;padding:12px 16px;background:#fff;border:1px solid #8d8371;border-radius:6px;margin:0 0 22px}
+.login .btn{width:100%}
+
+[data-s]{display:none}
+body[data-now=connexion] .s-connexion,body[data-now=accueil] .s-accueil,body[data-now=travail] .s-travail,body[data-now=question] .s-question,body[data-now=pret] .s-pret,body[data-now=publie] .s-publie,body[data-now=erreur] .s-erreur{display:block}
+body.auth main,body.auth .top nav{display:none}
+body[data-now=telephone] .s-telephone,body[data-now=code] .s-code{display:block}
+.step{color:var(--muted);margin:0 0 6px}
+.qr{width:168px;height:168px;margin:0 0 22px;border:12px solid #fff;background:repeating-conic-gradient(var(--text) 0 25%,#fff 0 50%) 0 0/24px 24px}
+@media(max-width:899px){body{height:auto;min-height:100vh}main.split{grid-template-columns:1fr;grid-template-rows:auto}.panel{border-left:0;border-top:1px solid var(--border)}}
+</style>
+</head>
+<body data-now="pret">
+<div class="mock"><b>Maquette, voir chaque état :</b>
+<button data-go="connexion">1. Connexion</button><button data-go="code">1a. Code</button><button data-go="telephone">1b. Relier le téléphone</button><button data-go="accueil">2. Accueil</button><button data-go="travail">3. En cours</button><button data-go="question">4. Question et fichier</button><button data-go="pret">5. Prêt à publier</button><button data-go="publie">6. Publié</button><button data-go="erreur">7. Échec</button></div>
+
+<header class="top"><div class="name">Mettre à jour mon site</div>
+<nav><a href="#">Voir le site</a><a href="#">Se déconnecter</a></nav></header>
+
+<section class="login s-connexion" data-s>
+<p class="step">Étape 1 sur 2</p><h1>Connexion</h1>
+<label for="m">Adresse e-mail</label><input id="m" type="email" autocomplete="username">
+<label for="p">Mot de passe</label><input id="p" type="password" autocomplete="current-password">
+<button class="btn dark" data-go="code">Continuer</button>
+</section>
+
+<section class="login s-telephone" data-s>
+<p class="step">Étape 2 sur 2, la toute première fois</p><h1>Reliez votre téléphone</h1>
+<p>Ouvrez l'application d'authentification sur votre téléphone et scannez ce dessin.</p>
+<div class="qr" role="img" aria-label="QR code (exemple)"></div>
+<label for="c1">Code à 6 chiffres affiché par l'application</label><input id="c1" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+<button class="btn dark" data-go="accueil">Se connecter</button>
+</section>
+
+<section class="login s-code" data-s>
+<p class="step">Étape 2 sur 2</p><h1>Le code de votre téléphone</h1>
+<p>Ouvrez l'application d'authentification sur votre téléphone. Elle affiche un code à 6 chiffres.</p>
+<label for="c2">Code à 6 chiffres</label><input id="c2" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+<button class="btn dark" data-go="accueil">Se connecter</button>
+</section>
+
+<main class="split">
+<div class="talk">
+  <div class="start s-accueil" data-s>
+    <h1>Que voulez-vous changer sur votre site&nbsp;?</h1>
+    <p>Écrivez-le avec vos mots. Rien n'est publié avant que vous ayez vu le résultat et cliqué sur «&nbsp;Publier&nbsp;».</p>
+  </div>
+
+  <div class="log s-travail" data-s>
+    <div class="turn me"><p class="who">Vous</p><div class="said">Mon bureau a changé, c'est maintenant le 812-B.</div></div>
+    <div class="turn"><p class="who">Assistant</p><div class="busy" role="status"><span class="dots"><i></i><i></i><i></i></span>Je cherche où votre bureau est indiqué sur le site…</div></div>
+  </div>
+
+  <div class="log s-question" data-s>
+    <div class="turn me"><p class="who">Vous</p><div class="said">Ajoute cet article à mes publications : « Structured Data Analysis and Inference », avec Frédéric Lebaron, dans Poetics.</div>
+      <div class="file"><span>article-poetics.pdf<small>PDF, 2,4 Mo, bien reçu</small></span><button class="link">Retirer</button></div></div>
+    <div class="turn"><p class="who">Assistant</p><p>J'ai bien le titre, les auteurs, la revue et le fichier. Il me manque une chose&nbsp;: <strong>en quelle année l'article est-il paru&nbsp;?</strong></p><p>Je garderai le titre en anglais sur les deux versions du site.</p></div>
+  </div>
+
+  <div class="log s-pret" data-s>
+    <div class="turn me"><p class="who">Vous</p><div class="said">Mon bureau a changé, c'est maintenant le 812-B.</div></div>
+    <div class="turn"><p class="who">Assistant</p><p>Votre bureau est indiqué à six endroits, sur la page d'accueil et la page Bureau. La page Bureau explique aussi le chemin depuis l'ascenseur du 7ème étage. Est-ce qu'il change&nbsp;?</p></div>
+    <div class="turn me"><p class="who">Vous</p><div class="said">Oui, enlève ce paragraphe.</div></div>
+    <div class="turn"><p class="who">Assistant</p><p>C'est prêt. Vérifiez les changements à droite. S'ils vous conviennent, cliquez sur «&nbsp;Publier&nbsp;». Sinon, dites-moi ce qu'il faut corriger.</p></div>
+  </div>
+
+  <div class="log s-publie" data-s>
+    <div class="turn"><p class="who">Assistant</p><p>C'est prêt. Vérifiez les changements à droite. S'ils vous conviennent, cliquez sur «&nbsp;Publier&nbsp;».</p></div>
+    <div class="turn"><p class="who">Assistant</p><p>C'est publié. Voulez-vous changer autre chose&nbsp;?</p></div>
+  </div>
+
+  <div class="log s-erreur" data-s>
+    <div class="turn"><p class="who">Assistant</p><p>C'est prêt. Vérifiez les changements à droite. S'ils vous conviennent, cliquez sur «&nbsp;Publier&nbsp;».</p></div>
+  </div>
+
+  <div class="compose"><div>
+    <label for="t" style="position:absolute;left:-9999px">Votre message</label>
+    <textarea id="t" placeholder="Écrivez ici ce que vous voulez changer"></textarea>
+    <div class="acts"><button class="btn">Joindre un fichier</button><button class="btn dark" id="send">Envoyer</button></div>
+  </div></div>
+</div>
+
+<aside class="panel" aria-label="Changements">
+  <div class="scroll s-pret" data-s>
+    <h2>Ce qui va changer</h2><p class="sum">6 changements sur 2 pages. Rien n'est encore en ligne.</p>
+    <div class="page"><h3>Page d'accueil</h3>
+      <div class="chg"><p class="lang">Français, 2 endroits</p><p>45 rue des Saints-Pères · 75270 Paris · Bureau <del>731-E</del> <ins>812-B</ins></p><p>(45 rue des Saints-Pères, bureau <del>731-E</del> <ins>812-B</ins>)</p></div>
+      <div class="chg"><p class="lang">Anglais, 2 endroits</p><p>45 rue des Saints-Pères · 75270 Paris · Office <del>731-E</del> <ins>812-B</ins></p><p>(45 rue des Saints-Pères, office <del>731-E</del> <ins>812-B</ins>)</p></div></div>
+    <div class="page"><h3>Page Bureau</h3>
+      <div class="chg"><p class="lang">Français, 1 endroit</p><p>Bureau <del>731-E</del> <ins>812-B</ins></p></div>
+      <div class="chg"><p class="lang">Paragraphe supprimé</p><p><del>Au 7ème étage, en sortant de l'ascenseur tourner à droite, passer les doubles portes : le bureau est le premier à droite (porte 731-E).</del></p></div></div>
+  </div>
+  <div class="foot s-pret" data-s><button class="btn go" data-go="publie">Publier</button><button class="link">Tout abandonner</button></div>
+
+  <div class="scroll s-publie" data-s>
+    <h2><span class="tick" aria-hidden="true">✓</span> Publié</h2><p class="sum">6 changements sur 2 pages. Le site sera à jour dans une minute environ.</p>
+    <button class="btn dark" style="width:100%">Voir le site</button>
+    <p class="note">Si l'ancien texte apparaît encore, attendez un peu et actualisez la page.</p>
+    <p style="margin-top:34px"><button class="btn">Annuler cette publication</button></p>
+    <p class="note">Le site reviendra comme avant. Vous verrez d'abord ce qui change.</p>
+  </div>
+
+  <div class="scroll err s-erreur" data-s>
+    <h2>La publication n'a pas abouti</h2><p class="sum" style="color:inherit">Rien n'a changé sur le site, et vos 6 changements sont toujours là. Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.</p>
+  </div>
+  <div class="foot s-erreur" data-s><button class="btn go" data-go="publie">Réessayer</button></div>
+</aside>
+</main>
+<script>
+const withPanel=['pret','publie','erreur'];
+function go(s){document.body.dataset.now=s;document.body.classList.toggle('auth',['connexion','telephone','code'].includes(s));
+ const p=withPanel.includes(s);document.querySelector('main').classList.toggle('split',p);document.querySelector('.panel').style.display=p?'':'none';
+ document.querySelectorAll('.log').forEach(l=>l.scrollTop=l.scrollHeight);
+ document.getElementById('send').disabled=s==='travail';
+ document.querySelectorAll('.mock button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===s));}
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+go(location.hash.slice(1)||'connexion');
+</script>
+</body>
+</html>

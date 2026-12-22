@@ -24,8 +24,11 @@ yarn build
 # Pass 1 (size-only): static binary assets in data/. These are large
 # (~217 MB total), rarely change, and don't share byte-size with unrelated
 # files. --size-only is correct + efficient here.
+# No --delete here: files the user published through the editing page are not
+# on this computer, and removing a file from the site is a separate,
+# deliberate act.
 echo "==> Syncing static assets (size-only)"
-aws s3 sync dist/data/ "s3://$BUCKET/data/" --size-only --delete
+aws s3 sync dist/data/ "s3://$BUCKET/data/" --size-only
 
 # Pass 2 (no --size-only): HTML, Astro CSS/JS bundles, sitemap, robots.
 # Small files; Astro resets mtimes on every build, so default mtime+size

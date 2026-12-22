@@ -36,3 +36,15 @@ variable "tags" {
 # `brigitte-le-roux-website.github-app-secrets` containing JSON, read by
 # the github-gateway Lambda at cold start. See packages/functions/
 # github-gateway/lib/octokit.mjs.
+
+variable "editor_model_id" {
+  description = "Bedrock model of the editing assistant: the EU inference profile id"
+  type        = string
+  default     = "eu.anthropic.claude-sonnet-4-6"
+}
+
+variable "editor_daily_message_limit" {
+  description = "Messages the editing page accepts per day"
+  type        = number
+  default     = 100
+}

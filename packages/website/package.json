@@ -12,7 +12,9 @@
     "deploy": "bash scripts/deploy.sh",
     "check:links": "bash scripts/check-links.sh",
     "test:schema": "node --test src/lib/schema.test.mjs",
-    "test:cms-auth": "yarn build:cms-auth && node --test src/cms-auth/bundle.test.mjs"
+    "test:rules": "node --test src/content/rules.test.mjs",
+    "test:cms-auth": "yarn build:cms-auth && node --test src/cms-auth/bundle.test.mjs",
+    "test:scripts": "node --test scripts/deploy.test.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.2",
@@ -20,6 +22,8 @@
     "aws-amplify": "6.20.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "js-yaml": "4.1.1",
+    "zod": "3.25.76"
   }
 }

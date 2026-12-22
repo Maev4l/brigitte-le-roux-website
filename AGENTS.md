@@ -163,6 +163,25 @@ Adding a new book / publication:
 3. Save. The listing reflects the change immediately on next build, sorted
    by `year` descending.
 
+## Editing page (assistant)
+
+`edition.brigitte-le-roux.com`: React page `packages/editor/` + Hono function
+`packages/functions/editor/` (Bedrock Converse tool loop). Overview in
+`README.md`; owner procedures in `docs/editing-page-owner-guide.md`.
+
+- The draft is a list of operations replayed on the current `main` at publish
+  (`lib/draft/`); the assistant never publishes, only the page's button does.
+- Content schemas shared with the function live in
+  `packages/website/src/content/rules.mjs` (zod injected, no imports). Edit
+  schemas there; `src/content/config.mjs` wraps them for Astro.
+- Assistant behaviour is `packages/functions/editor/instructions.md`
+  (French, bundled as text); `yarn --cwd packages/functions/editor evals`
+  checks it against a real model.
+- Checks: `make check-editor-function`, `make check-editor`, `make check-infra`
+  (also `check-website`, `check-functions`). `make editor-deploy` ships the page.
+- `packages/website/scripts/deploy.sh` syncs `data/` without `--delete`:
+  files published through the page exist only in S3.
+
 ## Static assets
 
 `packages/website/public/data/` is a single **flat** prefix holding every
@@ -516,7 +535,9 @@ Infra is Terraform under `packages/infrastructure/`. Remote state lives at
 `s3://global-tf-states/brigitte-le-roux-website/terraform.tfstate` (region `eu-central-1`,
 S3-native locking via `use_lockfile = true`). Route 53 hosted zone
 `Z10238282ED2UHGM8STZA` and the ACM cert for `brigitte-le-roux.com` (in `us-east-1`) are
-pre-existing and looked up via data sources — Terraform does not manage them.
+pre-existing and looked up via data sources — Terraform does not manage them. That cert
+also covers `*.brigitte-le-roux.com` and is shared by the site, `cms.` and `edition.`
+distributions. It is imported, so ACM never renews it: each renewal must keep the wildcard.
 
 ## Deferred / out of scope
 
