@@ -7,6 +7,7 @@
 **Tech Stack:** Node 24, plain JavaScript, Hono, Lambda Web Adapter, Bedrock Converse, React 18, Vite 8, Vitest, `node --test`, Terraform, Oxlint.
 
 **Spec:** docs/superpowers/specs/2026-12-21-editor-assistant-design.md
+**Built:** yes
 
 ## Checks
 

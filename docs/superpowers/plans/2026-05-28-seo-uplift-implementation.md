@@ -9,6 +9,7 @@
 **Tech Stack:** Astro 5.18 (static), Zod (via `astro:content`), Node `node:test` for unit tests (built-in, no new dep), variable WOFF2 fonts (Fraunces + Bricolage Grotesque, both SIL OFL — self-hosting permitted).
 
 **Spec:** `docs/superpowers/specs/2026-05-28-seo-uplift-design.md`.
+**Built:** yes
 
 ---
 
