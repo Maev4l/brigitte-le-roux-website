@@ -205,6 +205,20 @@ test('a retry answers the failed message again and counts against the limit', as
   assert.equal(await t2.usage.take(), false)
 })
 
+test('a message left without an answer can be retried after a publication', async () => {
+  const t = setupApp([modelError(), say('Enfin')])
+  await (await send(t, { clientId: 'c1', text: 'Salut', fileIds: [] })).text()
+  await t.addOperations({ id: 'op1', action: 'replace_text', args: { page: 'home', edits: [{ locale: 'fr', find: 'Bureau 731-E', replace: 'Bureau 12' }] }, summary: 'Bureau' })
+  const { version } = await (await t.call('GET', '/api/state')).json()
+  await (await t.call('POST', '/api/publish', { version })).text()
+  const res = await t.call('POST', '/api/messages/retry', {})
+  assert.equal(res.status, 200)
+  const last = (await text(res)).at(-1)
+  assert.equal(last.event, 'state')
+  assert.equal(last.data.messages.at(-1).text, 'Enfin')
+  assert.equal(last.data.publications.length, 1)
+})
+
 test('an unexpected failure of the assistant is logged with the class of its cause', async () => {
   const t = setupApp([say('x')])
   t.publisher.workingCopy = async () => { throw new RangeError('private') }
@@ -346,4 +360,71 @@ test('a file sent with a message leaves the attached list and cannot be deleted'
   assert.equal(res.status, 422)
   assert.equal((await res.json()).code, 'refused')
   assert.equal((await t.store.read()).attachments.length, 1)
+})
+
+const settingsOf = (t, sub) => {
+  const extra = { 'x-session': t.issuer.token({ sub }) }
+  return {
+    get: async () => (await t.call('GET', '/api/settings', undefined, extra)).json(),
+    post: (body) => t.call('POST', '/api/settings', body, extra),
+  }
+}
+
+test('each account has its own setting of the Enter key', async () => {
+  const t = setupApp()
+  const one = settingsOf(t, 'user1')
+  const two = settingsOf(t, 'user2')
+  assert.deepEqual(await one.get(), { enter: 'newline' })
+  const res = await one.post({ enter: 'send' })
+  assert.equal(res.status, 200)
+  assert.deepEqual(await res.json(), { enter: 'send' })
+  assert.deepEqual(await one.get(), { enter: 'send' })
+  assert.deepEqual(await two.get(), { enter: 'newline' })
+})
+
+test('the account of a setting comes from the session, never from the body', async () => {
+  const t = setupApp()
+  await settingsOf(t, 'user1').post({ enter: 'send', account: 'user2', sub: 'user2' })
+  assert.deepEqual(await settingsOf(t, 'user1').get(), { enter: 'send' })
+  assert.deepEqual(await settingsOf(t, 'user2').get(), { enter: 'newline' })
+  assert.deepEqual([...t.bucket.objects.keys()].filter((key) => key.startsWith('settings/')), ['settings/user1.json'])
+})
+
+test('an unknown setting is refused and nothing is stored', async () => {
+  const t = setupApp()
+  for (const body of [{ enter: 'x' }, { enter: null }, { enter: ['send'] }, {}]) {
+    const res = await settingsOf(t, 'user1').post(body)
+    assert.equal(res.status, 422, JSON.stringify(body))
+    assert.deepEqual(await res.json(), { code: 'refused', reason: "Ce réglage n'existe pas." })
+  }
+  assert.equal(t.bucket.objects.has('settings/user1.json'), false)
+})
+
+test('the settings need a session', async () => {
+  const t = setupApp()
+  for (const method of ['GET', 'POST']) {
+    const res = await t.app.request('/api/settings', { method, headers: { 'content-type': 'application/json' } })
+    assert.equal(res.status, 401, method)
+    assert.deepEqual(await res.json(), { code: 'session' })
+  }
+})
+
+test('settings that cannot be read do not keep the state from being served', async () => {
+  const t = setupApp()
+  const getJson = t.bucket.getJson
+  t.bucket.getJson = async (key) => {
+    if (key.startsWith('settings/')) throw new RangeError('s3 down')
+    return getJson(key)
+  }
+  const res = await t.call('GET', '/api/settings')
+  assert.equal(res.status, 500)
+  assert.deepEqual(await res.json(), { code: 'unknown' })
+  assert.equal((await t.call('GET', '/api/state')).status, 200)
+})
+
+test('starting the conversation again keeps the setting', async () => {
+  const t = setupApp()
+  await settingsOf(t, 'user1').post({ enter: 'send' })
+  assert.equal((await t.call('POST', '/api/discard', {})).status, 200)
+  assert.deepEqual(await settingsOf(t, 'user1').get(), { enter: 'send' })
 })

@@ -17,6 +17,8 @@ export const createApp = (deps) => {
       return c.json(bodyOf(error, `${c.req.method} ${routePath(c)}`, deps.log), 500)
     }
     if (!claims) return c.json({ code: 'session' }, 401)
+    // Routes that act for one account name it from here, never from the request.
+    c.set('claims', claims)
     return next()
   })
 

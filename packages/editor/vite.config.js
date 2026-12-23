@@ -1,8 +1,9 @@
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
+import { siteIcons } from './site-icons.js'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), siteIcons()],
   server: {
     port: 4322,
     strictPort: true,

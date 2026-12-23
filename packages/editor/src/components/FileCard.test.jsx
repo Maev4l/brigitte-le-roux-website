@@ -11,6 +11,18 @@ test('describes the type and the size in French', () => {
   expect(describeFile({ ...pdf, size: 900, type: '', name: 'data.xls' })).toBe('XLS, 900\u202fo')
 })
 
+// A file in a sent message comes from the server, which gives the label of its format as
+// its type and not the media type the browser gave before the upload.
+test.each([
+  ['a.jpg', 'JPEG'],
+  ['a.JPEG', 'JPEG'],
+  ['nuage.png', 'PNG'],
+  ['a.gif', 'GIF'],
+  ['a.webp', 'WebP'],
+])('calls the served picture %s an image', (name, type) => {
+  expect(describeFile({ ...pdf, name, type, size: 820_000 })).toBe('Image, 820\u202fKo')
+})
+
 test('an uploading file shows its percentage and can be removed', async () => {
   const onRemove = vi.fn()
   render(<FileCard file={{ ...pdf, status: 'uploading', percent: 42 }} onRemove={onRemove} />)

@@ -11,8 +11,8 @@ d'authentification de votre téléphone. La connexion se termine quand vous ferm
 ## Comment faire
 
 Écrivez ce que vous voulez changer, avec vos mots, comme dans un message. Vous pouvez joindre
-un fichier (PDF, photo). L'assistant prépare les changements, vous les montre dans le
-panneau de droite, et **rien n'est publié avant que vous cliquiez sur « Publier »**.
+un fichier (PDF, photo). L'assistant prépare les changements, vous les montre juste en
+dessous de sa réponse, et **rien n'est publié avant que vous cliquiez sur « Publier »**.
 
 Quelques phrases pour commencer :
 
@@ -25,9 +25,15 @@ Quelques phrases pour commencer :
 ## Annuler
 
 Après une publication, cliquez sur « Annuler cette publication » (ou demandez-le dans la
-conversation). Le panneau montre ce qui sera remis comme avant, et rien ne change tant que
-vous n'avez pas cliqué sur « Annuler la publication ». On ne peut pas annuler tant qu'il reste
-des changements non publiés : publiez-les ou abandonnez-les d'abord.
+conversation). La conversation montre ce qui sera remis comme avant, et rien ne change tant
+que vous n'avez pas cliqué sur « Annuler la publication ». On ne peut pas annuler tant qu'il
+reste des changements non publiés : publiez-les ou abandonnez-les d'abord. Une publication
+annulée peut être remise en ligne avec « Rétablir cette publication ».
+
+## La touche Entrée
+
+En haut de la page, « Réglages » permet de choisir ce que fait la touche Entrée quand vous
+écrivez un message : aller à la ligne, ou envoyer le message.
 
 ## Quand écrire à la personne qui s'occupe du site
 

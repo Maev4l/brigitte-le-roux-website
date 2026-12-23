@@ -18,6 +18,9 @@ import { isJpeg, looksRight, typeOf } from './types.mjs'
 
 const UPLOAD_PART_MIN = 16 * MiB
 const LINK_SECONDS = 900
+// A view link is signed again only this often: the page asks for the state every few seconds,
+// and a picture whose address changes is downloaded again, up to 10 MB each time.
+const VIEW_WINDOW_SECONDS = 300
 const PHOTO_MAX = 1_000_000
 const PHOTO_TYPES = ['JPEG', 'PNG', 'WebP']
 
@@ -240,8 +243,15 @@ export const makeUploads = ({ client, bucket, store, siteFiles, formerNames }) =
     remove,
 
     // A short-lived link to show a private copy in the panel before it is published.
-    viewLink: (id, variant) =>
-      getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: `files/${id}/${variant}` }), { expiresIn: LINK_SECONDS }),
+    // It is dated from the start of the window, so it lasts one window longer: whenever it is
+    // handed out, the full link duration is still left to load the picture.
+    viewLink: (id, variant) => {
+      const windowMs = VIEW_WINDOW_SECONDS * 1000
+      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: `files/${id}/${variant}` }), {
+        signingDate: new Date(Math.floor(Date.now() / windowMs) * windowMs),
+        expiresIn: VIEW_WINDOW_SECONDS + LINK_SECONDS,
+      })
+    },
 
     // The private copy that is placed on the site; null once it is gone.
     inspect: async (id, variant) => {

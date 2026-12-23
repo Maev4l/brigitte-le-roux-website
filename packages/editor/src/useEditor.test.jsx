@@ -9,6 +9,8 @@ const published = { ...base, version: 'v2', panel: { kind: 'published', count: 1
 
 const makeApi = (overrides = {}) => ({
   state: vi.fn(async () => base),
+  settings: vi.fn(async () => ({ enter: 'newline' })),
+  saveSettings: vi.fn(async (next) => next),
   sendMessage: vi.fn(async (_b, onEvent) => onEvent({ type: 'state', data: answered })),
   retry: vi.fn(async (onEvent) => onEvent({ type: 'state', data: answered })),
   publish: vi.fn(async (_b, onEvent) => onEvent({ type: 'state', data: published })),
@@ -467,6 +469,28 @@ for (const c of ['model', 'unknown']) {
   })
 }
 
+test('a failed answer whose state cannot be fetched leaves nothing pending', async () => {
+  const api = makeApi({ sendMessage: vi.fn().mockRejectedValue(code('model', { streamed: true })) })
+  const { result } = await open(api)
+  api.state.mockRejectedValueOnce(code('network'))
+  await act(() => result.current.actions.send('Bonjour'))
+  expect(result.current.pending).toBeNull()
+  expect(result.current.problem).toMatch(/connexion à Internet/)
+})
+
+test('a state that arrives after a sign-out does not take away the message of the next session', async () => {
+  const api = makeApi({ sendMessage: vi.fn().mockRejectedValueOnce(code('model', { streamed: true })).mockReturnValue(new Promise(() => {})) })
+  const { result } = await open(api)
+  let giveState
+  api.state.mockImplementationOnce(() => new Promise((resolve) => { giveState = resolve }))
+  await act(async () => { result.current.actions.send('Bonjour') })
+  await act(async () => result.current.signOut())
+  await act(async () => result.current.signedIn())
+  await act(async () => { result.current.actions.send('Encore') })
+  await act(async () => giveState(failedState))
+  expect(result.current.pending).toBe('Encore')
+})
+
 test('a sign-out aborts the open stream and leaves nothing pending', async () => {
   let signal
   const api = makeApi({
@@ -489,4 +513,89 @@ test('a sign-out aborts the open stream and leaves nothing pending', async () =>
   act(() => result.current.signedIn())
   act(() => { result.current.actions.send('Encore') })
   expect(api.sendMessage).toHaveBeenCalledTimes(2)
+})
+
+const enterSend = { enter: 'send' }
+const signInAgain = async (result) => {
+  await act(() => result.current.signOut())
+  await act(async () => result.current.signedIn())
+}
+
+test('the settings are read when the session starts', async () => {
+  const { result } = await open(makeApi({ settings: vi.fn(async () => enterSend) }))
+  expect(result.current.settings).toEqual(enterSend)
+})
+
+test('settings that cannot be read give the default and no problem', async () => {
+  const { result } = await open(makeApi({ settings: vi.fn(async () => { throw code('unknown') }) }))
+  expect(result.current.settings).toEqual({ enter: 'newline' })
+  expect(result.current.problem).toBeNull()
+})
+
+test('a saved setting is used and reported with null', async () => {
+  const { result, api } = await open()
+  let said
+  await act(async () => { said = await result.current.actions.saveSettings(enterSend) })
+  expect(said).toBeNull()
+  expect(api.saveSettings).toHaveBeenCalledWith(enterSend)
+  expect(result.current.settings).toEqual(enterSend)
+})
+
+test.each([
+  ['unknown', 'Votre choix n\'a pas pu être enregistré. Réessayez dans un instant.'],
+  ['network', 'La connexion à Internet semble coupée. Vérifiez-la et réessayez.'],
+])('a save that fails (%s) keeps the former value and gives the sentence to show', async (kind, sentence) => {
+  const { result } = await open(makeApi({ saveSettings: vi.fn(async () => { throw code(kind) }) }))
+  let said
+  await act(async () => { said = await result.current.actions.saveSettings(enterSend) })
+  expect(said).toBe(sentence)
+  expect(result.current.settings).toEqual({ enter: 'newline' })
+})
+
+test('a session that ended while saving shows the sign-in', async () => {
+  const { result } = await open(makeApi({ saveSettings: vi.fn(async () => { throw code('session') }) }))
+  await act(() => result.current.actions.saveSettings(enterSend))
+  expect(result.current.session).toBe('signed-out')
+})
+
+test('a second account never gets the setting of the first, even when its own cannot be read', async () => {
+  const settings = vi.fn().mockResolvedValueOnce(enterSend).mockRejectedValue(code('unknown'))
+  const { result } = await open(makeApi({ settings }))
+  expect(result.current.settings).toEqual(enterSend)
+  await signInAgain(result)
+  expect(settings).toHaveBeenCalledTimes(2)
+  expect(result.current.settings).toEqual({ enter: 'newline' })
+})
+
+test('an answer for the first account that arrives after the sign-out is ignored', async () => {
+  let answer
+  const settings = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { answer = resolve })).mockRejectedValue(code('unknown'))
+  const { result } = await open(makeApi({ settings }))
+  await signInAgain(result)
+  await act(async () => answer(enterSend))
+  expect(result.current.settings).toEqual({ enter: 'newline' })
+})
+
+test.each([
+  ['saved', (finish) => finish.resolve({ enter: 'send' })],
+  ['refused', (finish) => finish.reject(code('session'))],
+])('a save of the first account that ends (%s) after another signed in changes nothing', async (_name, end) => {
+  let finish
+  const saveSettings = vi.fn(() => new Promise((resolve, reject) => { finish = { resolve, reject } }))
+  const { result } = await open(makeApi({ saveSettings }))
+  let saving
+  await act(async () => { saving = result.current.actions.saveSettings(enterSend) })
+  await signInAgain(result)
+  await act(async () => { end(finish); await saving })
+  expect(result.current.settings).toEqual({ enter: 'newline' })
+  expect(result.current.session).toBe('signed-in')
+})
+
+test('a first reading that arrives after a save does not undo it', async () => {
+  let answer
+  const settings = vi.fn(() => new Promise((resolve) => { answer = resolve }))
+  const { result } = await open(makeApi({ settings }))
+  await act(() => result.current.actions.saveSettings(enterSend))
+  await act(async () => answer({ enter: 'newline' }))
+  expect(result.current.settings).toEqual(enterSend)
 })

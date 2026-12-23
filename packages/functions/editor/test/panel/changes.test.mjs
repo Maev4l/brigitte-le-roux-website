@@ -156,8 +156,8 @@ test('a photo gives one change with both addresses, whatever the number of langu
   const [change] = result.pages[0].locales[0].changes;
   assert.equal(change.kind, 'photo');
   assert.deepEqual(change.photo, {
-    before: { url: 'https://s/old.jpg', label: 'Photo actuelle' },
-    after: { url: 'https://s/new.jpg', label: 'Nouvelle photo' },
+    before: { url: 'https://s/old.jpg', label: 'Photo actuelle', file: 'photoweb.jpg' },
+    after: { url: 'https://s/new.jpg', label: 'Nouvelle photo', file: 'nouvelle.jpg' },
   });
 });
 
@@ -172,15 +172,15 @@ test('a photo given by its path on the site is shown by its full address', () =>
 test('added files are listed with the name they will have on the site', () => {
   const result = describeChanges({
     before: new Map(), after: new Map(),
-    addedFiles: [{ id: 'f1', name: 'rapport-2.pdf', size: 1572864 }],
+    addedFiles: [{ id: 'f1', name: 'rapport-2.pdf', size: 1500000 }],
     removedFiles: [{ id: 'f2', name: 'vieux.pdf', size: 2048 }],
   });
   assert.equal(result.count, 2);
   const [files] = result.pages;
   assert.deepEqual([files.id, files.title, files.locales[0].locale, files.locales[0].label], ['files', 'Fichiers', null, '']);
   assert.deepEqual(files.locales[0].changes.map(({ kind, segments }) => [kind, segments]), [
-    ['file', [{ op: 'ins', text: 'rapport-2.pdf (1,5 Mo)' }]],
-    ['file', [{ op: 'del', text: 'vieux.pdf (2 Ko)' }]],
+    ['file', [{ op: 'ins', text: 'rapport-2.pdf (PDF, 1,5\u202fMo)' }]],
+    ['file', [{ op: 'del', text: 'vieux.pdf (PDF, 2\u202fKo)' }]],
   ]);
 });
 
@@ -240,4 +240,74 @@ test('removing a paragraph and editing the next one names the right paragraph as
   const modified = entry.changes.filter(({ label }) => label === 'Paragraphe modifié');
   assert.equal(modified.length, 1);
   assert.equal(joined(modified[0].segments, 'del'), '731-E).');
+});
+
+const fileChanges = (input) => {
+  const result = describeChanges({ before: new Map(), after: new Map(), ...input });
+  return result.pages[0].locales[0].changes;
+};
+
+test('an added picture is an image with its preview, and has none without an address', () => {
+  const item = { name: 'nuage.png', size: 2048, variant: 'original' };
+  const [shown] = fileChanges({ addedFiles: [{ ...item, pictureUrl: 'https://p/1' }] });
+  assert.deepEqual(shown.segments, [{ op: 'ins', text: 'nuage.png (Image, 2\u202fKo)' }]);
+  assert.deepEqual(shown.picture, { url: 'https://p/1', name: item.name });
+  const [plain] = fileChanges({ addedFiles: [item] });
+  assert.ok(!('picture' in plain));
+});
+
+test('a file of an unknown type is called a file', () => {
+  const [change] = fileChanges({ removedFiles: [{ name: 'ancien.doc', size: 12 }] });
+  assert.deepEqual(change.segments, [{ op: 'del', text: 'ancien.doc (Fichier, 12\u202fo)' }]);
+});
+
+// The list sits under the message that carries the file: both have to give the same figure.
+test('a size reads as in the message box: units of 1000, one decimal at most', () => {
+  const expected = [
+    [900, '900\u202fo'],
+    [1010, '1\u202fKo'],
+    [340_000, '340\u202fKo'],
+    [999_499, '999\u202fKo'],
+    [999_500, '1\u202fMo'],
+    [1_048_575, '1\u202fMo'],
+    [12_400_000, '12,4\u202fMo'],
+    [999_950_000, '1\u202fGo'],
+    [6_200_000_000, '6,2\u202fGo'],
+  ];
+  const addedFiles = expected.map(([size], index) => ({ name: `f${index}.xls`, size }));
+  assert.deepEqual(
+    fileChanges({ addedFiles }).map(({ segments }) => segments[0].text),
+    expected.map(([, weight], index) => `f${index}.xls (XLS, ${weight})`),
+  );
+});
+
+const newPortrait = (text) => text.replace('https://brigitte-le-roux.com/data/photoweb.jpg', 'https://brigitte-le-roux.com/data/photo%20nouvelle.jpg');
+const PHOTO = { name: 'photo nouvelle.jpg', size: 2048, variant: 'photo.jpg' };
+
+test('the new home page photo is not listed a second time among the files', () => {
+  const { before, after } = maps({ 'home.fr.md': newPortrait, 'home.en.md': newPortrait });
+  const result = describeChanges({ before, after, addedFiles: [PHOTO] });
+  assert.equal(result.count, 1);
+  assert.ok(!result.pages.some(({ id }) => id === 'files'));
+  const [{ photo }] = result.pages[0].locales[0].changes;
+  assert.equal(photo.after.file, 'photo nouvelle.jpg (Image, 2\u202fKo)');
+  assert.equal(photo.before.file, 'photoweb.jpg');
+});
+
+test('a home page photo taken off the site is not listed a second time either', () => {
+  const { before, after } = maps({ 'home.fr.md': newPortrait });
+  const result = describeChanges({ before: after, after: before, removedFiles: [PHOTO] });
+  assert.equal(result.count, 1);
+  assert.equal(result.pages[0].locales[0].changes[0].photo.before.file, 'photo nouvelle.jpg (Image, 2\u202fKo)');
+});
+
+test('a reduced photo is listed among the files when the portrait did not change', () => {
+  const [change] = fileChanges({ addedFiles: [PHOTO] });
+  assert.equal(change.kind, 'file');
+});
+
+test('a reduced photo that the portrait change does not show is still listed', () => {
+  const { before, after } = maps({ 'home.fr.md': newPortrait });
+  const result = describeChanges({ before, after, addedFiles: [{ name: 'autre.jpg', size: 10, variant: 'photo.jpg' }] });
+  assert.ok(result.pages.some(({ id }) => id === 'files'));
 });

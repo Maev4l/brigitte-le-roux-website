@@ -92,7 +92,7 @@ const LABELS = {
   search: () => 'Je cherche dans le site…',
   list_files: () => 'Je regarde les fichiers…',
   withdraw_change: () => 'Je retire un changement…',
-  show_undo: () => "Je prépare l'annulation…",
+  show_undo: () => "Je prépare l'aperçu…",
 };
 const PREPARING = () => 'Je prépare les changements…';
 
@@ -220,8 +220,11 @@ export const makeActions = (session) => {
 
     show_undo: async () => {
       if (session.operations.length > 0) throw new EditError('draft-first', DRAFT_FIRST);
-      await session.previewUndo();
-      return { ok: true, note: 'The panel now shows what would change back. Nothing is undone until the user clicks.' };
+      const view = await session.previewUndo();
+      // The preview is a restore when the last publication was itself undone. The first message of a conversation
+      // carries no publication notes, so without this the model would announce an undo above a button that puts content back.
+      const restore = view?.panel?.kind === 'restore' ? 'The last publication was already undone: this shows what would be put back online. ' : '';
+      return { ok: true, note: `${restore}What would change is now shown at the end of the conversation. Nothing changes on the site until the user clicks.` };
     },
   };
 };

@@ -14,6 +14,8 @@ const emptyState = (now) => ({
   busy: null,
   placed: [],
   publishing: null,
+  // Kept apart from the messages, so that answering and retrying only ever see real messages.
+  publications: [],
   undoPreview: false,
   showPublished: false,
   updatedAt: now().toISOString(),

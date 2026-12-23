@@ -1,5 +1,5 @@
 import { test, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from './App.jsx'
 
@@ -13,6 +13,8 @@ const emptyState = {
 }
 
 const makeApi = (state = emptyState) => ({
+  settings: vi.fn(async () => ({ enter: 'newline' })),
+  saveSettings: vi.fn(async (next) => next),
   state: vi.fn(async () => state),
   sendMessage: vi.fn(async (_body, onEvent) => onEvent({ type: 'state', data: state })),
 })
@@ -32,13 +34,13 @@ test('home screen shows the question, one sentence and the chat box, and nothing
   expect(screen.queryByRole('complementary')).toBeNull()
 })
 
-test('the header has exactly two links or buttons', async () => {
+test('the header has exactly three links or buttons', async () => {
   const auth = signedIn()
   render(<App api={makeApi()} auth={auth} />)
   await screen.findByRole('textbox', { name: 'Votre message' })
   const banner = screen.getByRole('banner')
   const controls = banner.querySelectorAll('a,button')
-  expect([...controls].map((c) => c.textContent)).toEqual(['Voir le site', 'Se déconnecter'])
+  expect([...controls].map((c) => c.textContent)).toEqual(['Voir le site', 'Réglages', 'Se déconnecter'])
   const site = screen.getByRole('link', { name: 'Voir le site' })
   expect(site).toHaveAttribute('target', '_blank')
   expect(site).toHaveAttribute('rel', 'noopener')
@@ -53,7 +55,7 @@ test('shows the sign-in screen when not signed in', async () => {
   expect(screen.queryByRole('textbox', { name: 'Votre message' })).toBeNull()
 })
 
-test('shows the conversation and the panel when there is something to publish', async () => {
+test('shows the conversation and the changes when there is something to publish', async () => {
   const state = {
     ...emptyState,
     messages: [{ id: '1', from: 'user', text: 'Mon bureau a changé.', files: [], failed: false }],
@@ -61,7 +63,8 @@ test('shows the conversation and the panel when there is something to publish', 
   }
   render(<App api={makeApi(state)} auth={signedIn()} />)
   expect(await screen.findByText('Mon bureau a changé.')).toBeInTheDocument()
-  expect(screen.getByRole('complementary')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Changements' })).toBeInTheDocument()
+  expect(screen.queryByRole('complementary')).toBeNull()
   expect(screen.queryByRole('heading', { name: /^Que voulez-vous changer sur votre site\s\?$/ })).toBeNull()
 })
 
@@ -150,6 +153,39 @@ test('a cut stream leaves the box empty and the page on the conversation', async
   expect(screen.queryByRole('heading', { name: /Que voulez-vous changer/ })).toBeNull()
 })
 
+test('an answer that fails leaves the request on the screen and does not move someone who scrolled up', async () => {
+  const before = {
+    ...emptyState,
+    messages: [
+      { id: '1', from: 'user', text: 'Mon bureau a changé.', files: [], failed: false },
+      { id: '2', from: 'assistant', text: 'Fait.', files: [], failed: false },
+    ],
+  }
+  const after = { ...before, version: 'v1', messages: [...before.messages, { id: '3', from: 'user', text: 'Bonjour', files: [], failed: true }] }
+  const api = makeApi(before)
+  let failAnswer
+  api.sendMessage = vi.fn(() => new Promise((_, reject) => { failAnswer = reject }))
+  const { container } = render(<App api={api} auth={signedIn()} />)
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Votre message' }), 'Bonjour')
+  await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+  const log = container.querySelector('.log')
+  Object.defineProperty(log, 'scrollHeight', { value: 1000 })
+  Object.defineProperty(log, 'clientHeight', { value: 400 })
+  Object.defineProperty(log, 'scrollTop', { value: 100, writable: true })
+  fireEvent.scroll(log)
+
+  let giveState
+  api.state.mockImplementationOnce(() => new Promise((resolve) => { giveState = resolve }))
+  await act(async () => failAnswer(Object.assign(new Error('m'), { code: 'model', streamed: true })))
+  // The page is still asking what became of the message.
+  expect(giveState).toBeDefined()
+  expect(screen.queryByText('Bonjour')).toBeInTheDocument()
+  await act(async () => giveState(after))
+  expect(screen.getAllByText('Bonjour')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument()
+  expect(log.scrollTop).toBe(100)
+})
+
 test('a first load that fails says so and can be tried again', async () => {
   const api = makeApi()
   api.state = vi.fn().mockRejectedValueOnce(Object.assign(new Error('n'), { code: 'network' })).mockResolvedValue(emptyState)
@@ -178,14 +214,61 @@ test('UI-12: while the assistant answers, Publier waits for the answer', async (
   expect(screen.getByRole('button', { name: 'Tout abandonner' })).toBeDisabled()
 })
 
-test('a publish that never left says so in the panel, not under the chat box', async () => {
+test('a publish that never left says so with the changes, not under the chat box', async () => {
   const api = makeApi(withPanel)
   api.publish = vi.fn().mockRejectedValue(Object.assign(new Error('n'), { code: 'network' }))
   render(<App api={api} auth={signedIn()} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Publier' }))
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent(/connexion à Internet/)
-  expect(alert.closest('aside')).not.toBeNull()
+  expect(alert.closest('section')).toHaveAccessibleName('Changements')
   expect(alert.closest('form')).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Votre message' })).not.toHaveAccessibleDescription(/connexion/)
+})
+
+const openSettings = () => userEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+
+test('once "envoie le message" is saved, Enter sends from the home screen', async () => {
+  const api = makeApi()
+  render(<App api={api} auth={signedIn()} />)
+  const box = await screen.findByRole('textbox', { name: 'Votre message' })
+  await openSettings()
+  await userEvent.click(screen.getByRole('radio', { name: /^envoie le message/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  expect(api.saveSettings).toHaveBeenCalledWith({ enter: 'send' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.type(box, 'Bonjour{Enter}')
+  await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1))
+  expect(api.sendMessage.mock.calls[0][0]).toMatchObject({ text: 'Bonjour' })
+})
+
+test('closing the window gives the focus back to "Réglages"', async () => {
+  render(<App api={makeApi()} auth={signedIn()} />)
+  await screen.findByRole('textbox', { name: 'Votre message' })
+  await openSettings()
+  await userEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Réglages' })).toHaveFocus()
+})
+
+test('"Réglages" is there when the first load failed', async () => {
+  const api = { ...makeApi(), state: vi.fn(async () => { throw Object.assign(new Error('network'), { code: 'network' }) }) }
+  render(<App api={api} auth={signedIn()} />)
+  await screen.findByRole('button', { name: 'Réessayer' })
+  await openSettings()
+  expect(screen.getByRole('dialog', { name: 'Réglages' })).toBeInTheDocument()
+})
+
+test('a session that ends while saving shows the sign-in, and the window does not come back', async () => {
+  const api = {
+    ...makeApi(),
+    state: vi.fn(async () => { throw Object.assign(new Error('network'), { code: 'network' }) }),
+    saveSettings: vi.fn(async () => { throw Object.assign(new Error('session'), { code: 'session' }) }),
+  }
+  render(<App api={api} auth={signedIn()} />)
+  await screen.findByRole('button', { name: 'Réessayer' })
+  await openSettings()
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

@@ -102,6 +102,76 @@ test('undo is refused when there is nothing to undo', async () => {
   await refused(t.publisher.previewUndo(), /aucune publication/)
 })
 
+test('the preview of an undone publication is of kind restore', async () => {
+  const t = await published()
+  await undoNow(t)
+  assert.equal((await t.publisher.previewUndo()).panel.kind, 'restore')
+  assert.equal((await undoNow(t)).result, 'done')
+  assert.equal((await t.bucket.getJson('publication.json')).value.kind, 'restore')
+  assert.match(t.octokit.commits.at(-1).message, /^content: rétablissement de la dernière publication/)
+})
+
+test('a refused restore says rétablie, a refused undo says annulée', async () => {
+  const gone = await published()
+  await undoNow(gone)
+  gone.uploads.copies.clear()
+  await refused(
+    gone.publisher.previewUndo(),
+    /^Cette publication ne peut plus être rétablie : la copie du fichier « rapport\.pdf » n'est plus conservée\.$/,
+  )
+
+  const changed = await published()
+  changed.octokit.addCommit({ [HOME]: `${await changed.source(HOME)}\nAjout.\n` })
+  await refused(changed.publisher.previewUndo(), /^Cette publication ne peut plus être annulée : /)
+
+  const changedAfterUndo = await published()
+  await undoNow(changedAfterUndo)
+  changedAfterUndo.octokit.addCommit({ [HOME]: `${await changedAfterUndo.source(HOME)}\nAjout.\n` })
+  await refused(changedAfterUndo.publisher.previewUndo(), /^Cette publication ne peut plus être rétablie : les mêmes pages/)
+})
+
+test('a name taken on the site refuses a restore with its own word', async () => {
+  const t = await published()
+  await undoNow(t)
+  t.siteFiles.files.set('rapport.pdf', { name: 'rapport.pdf', size: 1, etag: 'other' })
+  await refused(t.publisher.previewUndo(), /^Cette publication ne peut plus être rétablie : un fichier « rapport\.pdf » existe/)
+})
+
+test('a name taken while a restore places its file says rétablie', async () => {
+  const t = await published()
+  await undoNow(t)
+  const { version } = await t.publisher.previewUndo()
+  const place = t.siteFiles.place
+  t.siteFiles.place = async (args) => {
+    t.siteFiles.files.set('rapport.pdf', { name: 'rapport.pdf', size: 1, etag: 'other' })
+    return place(args)
+  }
+  await refused(t.publisher.undo({ version, onEvent: t.onEvent }), /ne peut plus être rétablie : un fichier/)
+})
+
+test('while it runs, an undo and a restore are told apart, also on another computer', async () => {
+  const t = await published()
+  const labels = []
+  const commit = t.repository.commit
+  t.repository.commit = async (args) => {
+    labels.push((await t.publisher.view()).busy.label)
+    return commit(args)
+  }
+  await undoNow(t)
+  await undoNow(t)
+  assert.deepEqual(labels, ['Annulation en cours…', 'Rétablissement en cours…'])
+})
+
+test('a restore with nothing left to do says so', async () => {
+  const t = await published()
+  await undoNow(t)
+  // Only a record that changes nothing can lead there.
+  const { value } = await t.bucket.getJson('publication.json')
+  await t.bucket.putJson('publication.json', { ...value, files: [], added: [], removed: [] })
+  const { version } = await t.publisher.previewUndo()
+  await refused(t.publisher.undo({ version, onEvent: t.onEvent }), /^Il n'y a rien à rétablir\.$/)
+})
+
 test('discard empties the draft, the attached and the placed files and keeps the last publication', async () => {
   const t = await published()
   await t.addOperations(replace('b', 'Bureau 12'))
@@ -112,4 +182,36 @@ test('discard empties the draft, the attached and the placed files and keeps the
   assert.deepEqual(t.uploads.removed, ['f2'])
   assert.equal(t.uploads.copies.has('f1/original'), true)
   assert.equal((await t.bucket.getJson('publication.json')).value.kind, 'publish')
+})
+
+const changesOf = (view) => view.panel.pages.flatMap((page) => page.locales.flatMap((locale) => locale.changes))
+
+test('restoring a publication shows its photo from the private copy', async () => {
+  const t = setup()
+  await t.addOperations({ id: 'ph', action: 'set_photo', args: { fileId: 'f1' }, summary: 'Photo' })
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0])
+  await t.attach({ name: 'portrait.jpg', type: 'JPEG', bytes: jpeg, photoSize: jpeg.length })
+  t.uploads.put('f1', 'photo.jpg', jpeg, jpeg.length)
+  assert.equal((await t.publishNow()).result, 'done')
+  assert.equal((await undoNow(t)).result, 'done')
+
+  const changes = changesOf(await t.publisher.previewUndo())
+  const { photo } = changes.find(({ kind }) => kind === 'photo')
+  assert.equal(photo.after.url, 'https://private/files/f1/photo.jpg?signed')
+  assert.equal(photo.after.file, 'portrait.jpg (Image, 4\u202fo)')
+  assert.ok(!changes.some(({ kind }) => kind === 'file'))
+})
+
+test('an undo gives no picture preview', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'nuage.png'))
+  await t.attach({ name: 'nuage.png', bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })
+  assert.equal((await t.publishNow()).result, 'done')
+  for (const kind of ['undo', 'restore']) {
+    const view = await t.publisher.previewUndo()
+    assert.equal(view.panel.kind, kind)
+    assert.ok(changesOf(view).some((change) => change.kind === 'file'))
+    assert.ok(changesOf(view).every((change) => !('picture' in change)))
+    assert.equal((await undoNow(t)).result, 'done')
+  }
 })

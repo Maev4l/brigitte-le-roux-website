@@ -1,6 +1,7 @@
 import { createApp } from '../../lib/app.mjs'
 import { makeLog } from '../../lib/http/log.mjs'
 import { makeVerifier } from '../../lib/http/session.mjs'
+import { makeSettings } from '../../lib/store/settings.mjs'
 import { makeUsage } from '../../lib/store/usage.mjs'
 import { CLIENT, POOL, makeIssuer } from './tokens.mjs'
 import { setupAssistant } from './assistant.mjs'
@@ -32,6 +33,7 @@ export const setupApp = (script = [], { limit = 100, pingMs = 10_000, sweep = as
     publisher: s.publisher,
     assistant: s.assistant,
     uploads,
+    settings: makeSettings({ bucket: s.bucket }),
     sweep,
     deployment: deployment ?? (async () => 'updated'),
     log: makeLog((line) => lines.push(JSON.parse(line))),

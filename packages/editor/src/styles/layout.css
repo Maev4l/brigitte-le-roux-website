@@ -35,30 +35,54 @@ button, input, textarea { font: inherit; color: inherit; }
 .link[disabled] { opacity: 0.5; cursor: default; text-decoration: none; }
 .top a:hover, .link:hover { text-decoration-color: var(--accent); }
 
-.page-body {
-  flex: 1; display: grid; min-height: 0;
-  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+/* Every window over the page: the confirmations and the settings. */
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--paper); color: var(--text); padding: 28px; }
+/* It only holds the focus while its controls are disabled: there is nothing to point at. */
+dialog:focus-visible { outline: none; }
+dialog::backdrop { background: rgba(26, 22, 18, 0.5); }
+.settings { width: min(520px, calc(100% - 40px)); }
+.settings h2 {
+  font-family: var(--font-display); font-size: 27px; font-weight: 400; line-height: 1.2;
+  font-variation-settings: 'opsz' 72; letter-spacing: -0.015em; margin: 0 0 18px;
 }
-.page-body.split { grid-template-columns: minmax(0, 1fr) minmax(400px, 44%); }
-.talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings fieldset { border: 0; padding: 0; margin: 0 0 24px; min-width: 0; }
+.settings legend { padding: 0; margin: 0 0 10px; font-weight: 600; }
+.choice { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--field-border); border-radius: 6px; background: #fff; cursor: pointer; }
+.choice + .choice { margin-top: 10px; }
+/* The height given to text fields would stretch the round button. */
+.choice input { width: 22px; height: 22px; min-height: 0; margin: 3px 0 0; accent-color: var(--text); flex: none; }
+.choice small { display: block; font-size: 16px; color: var(--text-muted); }
+.settings .notice { margin: -8px 0 16px; }
+/* The buttons that close a window. */
+.ends { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+
+.page-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.talk { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .talk.home { justify-content: center; padding-bottom: 8vh; }
 .talk.load-problem { justify-content: center; align-items: flex-start; width: 100%; max-width: 760px; margin: 0 auto; padding: 0 32px 8vh; gap: 16px; }
 .load-problem .notice { margin: 0; }
 
-.start { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 32px; }
+/* The conversation, the message box and the home screen share one column: 1120px of content. */
+.start, .column { width: 100%; max-width: 1184px; margin: 0 auto; padding: 0 32px; }
 .start h1 {
   font-family: var(--font-display); font-size: 46px; font-weight: 300; line-height: 1.08;
   font-variation-settings: 'opsz' 144; letter-spacing: -0.025em; margin: 0 0 14px; text-wrap: balance;
 }
-.start p { margin: 0 0 26px; max-width: 56ch; }
+.start p { margin: 0 0 26px; max-width: 62ch; }
 
-.log { flex: 1; overflow: auto; padding: 36px 32px 24px; width: 100%; max-width: 760px; margin: 0 auto; }
-.turn { margin: 0 0 30px; max-width: 62ch; }
-.who { font-weight: 650; font-size: 16px; margin: 0 0 4px; color: var(--text-muted); }
+/* The only scroll area, as wide as the window so that its bar is at the edge; the gutter on both sides keeps the column centred. */
+/* Positioned, so that the hidden words of the changes scroll with it instead of stretching the page. */
+.log { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; }
+.log > .column { padding-top: 32px; padding-bottom: 28px; }
+.turn { margin: 0 0 30px; }
+.turn > p, .turn > ul, .turn > ol { max-width: 75ch; }
+.turn.me { display: flex; flex-direction: column; align-items: flex-end; }
+/* The label belongs to what follows it, closer than two paragraphs: it must win over ".turn p". */
+.turn > .who { font-weight: 650; font-size: 16px; margin: 0 0 4px; color: var(--text-muted); }
 .turn p { margin: 0 0 10px; overflow-wrap: anywhere; }
 .said {
   background: var(--paper); border: 1px solid var(--border); border-radius: 6px;
-  padding: 14px 18px; display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 14px 18px; max-width: min(75ch, 80%); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .busy { display: flex; align-items: center; gap: 14px; color: var(--text-muted); }
 .dots { display: flex; gap: 5px; }
@@ -68,18 +92,33 @@ button, input, textarea { font: inherit; color: inherit; }
 @keyframes pulse { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.6; } }
 
-.compose { padding: 20px 32px 26px; width: 100%; }
-.talk:not(.home) .compose { border-top: 1px solid var(--border); }
-.compose > div { max-width: 696px; margin: 0 auto; }
-.compose textarea {
-  width: 100%; min-height: 84px; resize: vertical; display: block;
-  background: #fff; border: 1px solid var(--field-border); border-radius: 6px; padding: 14px 16px;
+.compose { padding: 16px 32px 18px; width: 100%; }
+/* The gutter of the conversation, so that the edges of the message box line up with it where scroll bars take space. */
+/* It needs a hidden overflow, which would also let the box shrink and cut its buttons. */
+.talk:not(.home) .compose {
+  flex-shrink: 0; overflow: hidden; scrollbar-gutter: stable both-edges;
+  border-top: 1px solid var(--border);
 }
-.home .compose { padding-top: 0; }
-.home .compose textarea { min-height: 130px; }
+/* The box and its buttons share the first row; files and problems each take a full row under them. */
+.compose > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: start;
+  max-width: 1120px; margin: 0 auto;
+}
+/* A fixed height, three lines: a box that grew would push the conversation and its buttons away. */
+.compose textarea {
+  width: 100%; height: 116px; resize: none; overflow: auto; display: block;
+  background: #fff; border: 1px solid var(--field-border); border-radius: 6px; padding: 12px 16px;
+}
 .compose textarea::placeholder { color: var(--placeholder); }
-.acts { display: flex; justify-content: space-between; gap: 16px; margin-top: 14px; }
-.attached { margin: 12px 0 0; display: grid; gap: 8px; }
+/* The two buttons and the gap between them are as high as the box. */
+.side { display: flex; flex-direction: column; gap: 8px; }
+.attached, .compose .notice { grid-column: 1 / -1; }
+/* Two rows and a half, then it scrolls: many files must not push the conversation away, and the row cut in half says there are more. */
+.attached { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 193px; overflow-y: auto; }
+/* The home screen has room to spare: the box takes the whole column, the buttons go under it. */
+.home .compose { padding-top: 0; }
+.home .compose textarea { grid-column: 1 / -1; padding-top: 14px; padding-bottom: 14px; }
+.home .side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 14px; }
 
 .btn {
   min-height: 54px; padding: 12px 24px; border-radius: 6px; cursor: pointer; font-weight: 550;
@@ -88,32 +127,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn:hover { background: #fff; }
 .btn.dark { background: var(--text); border-color: var(--text); color: #fff; }
 .btn.dark:hover { background: #3a332b; }
-.btn.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; font-size: 21px; min-height: 64px; width: 100%; }
+.btn.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; font-size: 21px; min-height: 60px; min-width: 300px; }
 .btn.go:hover { background: var(--accent-dark); }
 .btn[disabled] { opacity: 0.5; cursor: default; }
 .btn.go.working[disabled] { opacity: 1; background: var(--accent-dark); border-color: var(--accent-dark); cursor: progress; }
 input { min-height: 56px; }
 
-.panel { background: var(--paper); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.panel .scroll { flex: 1; overflow: auto; padding: 34px 32px 20px; }
-.panel h2 {
-  font-family: var(--font-display); font-size: 31px; font-weight: 400; line-height: 1.15;
-  font-variation-settings: 'opsz' 72; letter-spacing: -0.015em; margin: 0 0 6px;
-}
-.panel .sum { color: var(--text-muted); margin: 0 0 26px; }
-.panel .foot { border-top: 1px solid var(--border); padding: 20px 32px 12px; text-align: center; }
-.panel .foot .link { margin-top: 8px; }
-
 @media (max-width: 899px) {
   #root { height: auto; }
-  .page-body.split { grid-template-columns: 1fr; grid-template-rows: auto; }
-  .panel { border-left: 0; border-top: 1px solid var(--border); }
   .top { padding: 16px 20px; flex-wrap: wrap; }
   .top nav { gap: 20px; }
-  .start { padding: 0 20px; }
+  .start, .column { padding-left: 20px; padding-right: 20px; }
   .start h1 { font-size: 34px; }
-  .log, .compose { padding-left: 20px; padding-right: 20px; }
-  .acts { flex-wrap: wrap; }
-  .panel .scroll { padding-left: 20px; padding-right: 20px; }
-  .panel .foot { padding-left: 20px; padding-right: 20px; position: sticky; bottom: 0; background: var(--paper); }
+  .log, .talk:not(.home) .compose { overflow: visible; scrollbar-gutter: auto; }
+  .said { max-width: 92%; }
+  .compose { padding-left: 20px; padding-right: 20px; }
+  .compose textarea { grid-column: 1 / -1; }
+  .side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 14px; }
+}
+
+/* Always one above the other here: the longer label shown while saving would otherwise wrap them and make the window jump. */
+@media (max-width: 519px) {
+  .settings .ends .btn { flex: 1 0 100%; }
 }

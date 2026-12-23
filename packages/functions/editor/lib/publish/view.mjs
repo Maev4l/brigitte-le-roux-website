@@ -1,4 +1,4 @@
-import { BUSY_PUBLISH, PublishFailed } from './shared.mjs'
+import { BUSY, PublishFailed } from './shared.mjs'
 
 const fileView = ({ id, name, type, size, status }) => ({ id, name, type, size, status })
 
@@ -9,7 +9,7 @@ export const makeView = ({ store, draft, undoPlan, engine, limitReached }) => as
     // Under the lease, so that a publication starting meanwhile is not finished twice.
     let lease = null
     try {
-      lease = await store.lease('publish', BUSY_PUBLISH)
+      lease = await store.lease('publish', BUSY[first.publishing.kind] ?? BUSY.publish)
       await engine.recover()
     } catch (error) {
       if (!(error instanceof PublishFailed) && error?.code !== 'busy') throw error
@@ -37,8 +37,9 @@ export const makeView = ({ store, draft, undoPlan, engine, limitReached }) => as
   let panel = null
   if (undo || current.changes.count > 0) {
     panel = {
-      kind: undo ? 'undo' : 'draft',
+      kind: undo ? undo.kind : 'draft',
       count: source.changes.count,
+      pageCount: source.changes.pages.length,
       pages: source.changes.pages,
       error: interrupted ? 'failed' : null,
       notice,
@@ -55,6 +56,8 @@ export const makeView = ({ store, draft, undoPlan, engine, limitReached }) => as
     panel = {
       kind: 'published',
       count: last.count,
+      // Unknown for a publication recorded without it, which is not the same as no page.
+      pageCount: last.pageCount ?? null,
       pages: [],
       error: null,
       notice: null,
@@ -68,6 +71,8 @@ export const makeView = ({ store, draft, undoPlan, engine, limitReached }) => as
     messages: after.messages.map(({ id, from, text, files, failed }) => ({ id, from, text, files, failed })),
     attachments: after.attachments.filter(({ id }) => !sent.has(id)).map(fileView),
     busy: after.busy ? { kind: after.busy.kind, label: after.busy.label } : null,
+    // A conversation may have been stored without the list.
+    publications: after.publications ?? [],
     panel,
     limitReached: await limitReached(),
   }

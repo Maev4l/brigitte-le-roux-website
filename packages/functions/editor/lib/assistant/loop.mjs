@@ -30,10 +30,12 @@ const day = (date) => ({
   long: new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full' }).format(date),
 });
 
-const publicationNote = (publication) =>
-  publication.kind === 'undo'
-    ? 'Since the last message, the user undid the last publication.'
-    : `Since the last message, the user published ${publication.count} change(s).`;
+const publicationNote = (publication) => {
+  if (publication.kind === 'undo') return 'Since the last message, the user undid the last publication.';
+  // Not "undid an undo": the model only needs to know the changes are back.
+  if (publication.kind === 'restore') return 'Since the last message, the user put the undone publication back online.';
+  return `Since the last message, the user published ${publication.count} change(s).`;
+};
 
 const publicationNotes = (publications) => {
   if (publications.length === 0) return [];

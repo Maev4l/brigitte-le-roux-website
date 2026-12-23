@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-22T09:17:02+00:00",
+  "generatedAt": "2026-12-23T05:52:34+00:00",
   "title": "Design System: Mettre à jour mon site",
   "extensions": {
     "colorMeta": {
@@ -213,9 +213,9 @@
         "displayName": "Masthead",
         "purpose": "\"Mettre à jour mon site\" in the header."
       },
-      "panel-title": {
-        "displayName": "Panel Title",
-        "purpose": "Panel titles; 25px for the second title in the failure state."
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titles of the block of changes, the failure title above its buttons, and \"Réglages\"."
       },
       "confirm-question": {
         "displayName": "Confirm Question",
@@ -223,7 +223,7 @@
       },
       "change-text": {
         "displayName": "Change Text",
-        "purpose": "Changed sentences in the panel, in the public site's face."
+        "purpose": "Changed sentences in the block, in the public site's face."
       },
       "page-heading": {
         "displayName": "Page Heading",
@@ -243,14 +243,14 @@
       {
         "name": "dialog-backdrop",
         "value": "rgba(26, 22, 18, 0.5)",
-        "purpose": "Dims the page behind the modal confirmation dialog."
+        "purpose": "Dims the page behind a modal window: the confirmation or \"Réglages\"."
       }
     ],
     "focus": [
       {
         "name": "focus-ring",
         "value": "3px solid #1a1612, outline-offset 2px",
-        "purpose": "Every focusable control."
+        "purpose": "Every focusable control; not a window that only holds the focus while its controls are disabled."
       }
     ],
     "motion": [
@@ -264,6 +264,10 @@
       {
         "name": "narrow",
         "value": "max-width: 899px"
+      },
+      {
+        "name": "stacked-settings-buttons",
+        "value": "max-width: 519px"
       }
     ]
   },
@@ -288,9 +292,9 @@
       "name": "Publish Button",
       "kind": "button",
       "refersTo": "button-go",
-      "description": "The one red button, in the panel foot, that publishes or undoes a publication.",
+      "description": "The one red button, on the left of the block after the last change, that publishes, undoes or restores a publication.",
       "html": "<button class=\"ds-btn ds-go\">Publier</button>",
-      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:64px;width:100%}.ds-go:hover,.ds-go:active{background:var(--accent-dark);border-color:var(--accent-dark)}"
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:60px;min-width:300px}.ds-go:hover,.ds-go:active{background:var(--accent-dark)}@media (max-width:899px){.ds-go{width:100%;min-width:0}}"
     },
     {
       "name": "Text Link",
@@ -304,9 +308,9 @@
       "name": "Chat Box",
       "kind": "input",
       "refersTo": "chat-box",
-      "description": "Where she writes what should change.",
-      "html": "<textarea class=\"ds-chat\" placeholder=\"Écrivez ici ce que vous voulez changer\"></textarea>",
-      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-chat{box-sizing:border-box;width:100%;min-height:84px;display:block;resize:vertical;background:#fff;border:1px solid var(--field-border);border-radius:6px;padding:14px 16px;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-chat::placeholder{color:var(--placeholder)}.ds-chat:hover{border-color:var(--text-muted)}.ds-chat:focus-visible{outline:3px solid var(--text);outline-offset:2px}"
+      "description": "Where she writes what should change: always three lines high, with its two buttons beside it in the conversation.",
+      "html": "<div class=\"ds-compose\"><textarea class=\"ds-chat\" aria-label=\"Votre message\" placeholder=\"Écrivez ici ce que vous voulez changer\"></textarea><div class=\"ds-side\"><button class=\"ds-btn\">Joindre un fichier</button><button class=\"ds-btn ds-dark\">Envoyer</button></div></div>",
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-chat{box-sizing:border-box;width:100%;height:116px;display:block;resize:none;overflow:auto;background:#fff;border:1px solid var(--field-border);border-radius:6px;padding:12px 16px;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-chat::placeholder{color:var(--placeholder)}.ds-chat:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-compose{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start;max-width:1120px}.ds-side{display:flex;flex-direction:column;gap:8px}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-dark{background:var(--text);border-color:var(--text);color:#fff}.ds-dark:hover{background:#3a332b}.ds-dark:active{background:#000}@media (max-width:899px){.ds-chat,.ds-side{grid-column:1/-1}.ds-side{flex-direction:row;flex-wrap:wrap;justify-content:space-between;gap:16px;margin-top:14px}}"
     },
     {
       "name": "File Card",
@@ -317,36 +321,52 @@
       "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-file{display:flex;align-items:center;gap:14px;width:fit-content;background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:8px 16px;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-file small{display:block;color:var(--text-muted);font-size:16px}.ds-file-link{min-height:48px;background:none;border:0;cursor:pointer;font:inherit;color:var(--text);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border)}.ds-file-link:hover,.ds-file-link:active{text-decoration-color:var(--accent)}.ds-file-link:focus-visible{outline:3px solid var(--text);outline-offset:2px}"
     },
     {
-      "name": "Change Panel Entry",
+      "name": "Block of Changes",
       "kind": "custom",
-      "refersTo": "insertion",
-      "description": "One page of changes, with struck-out and inserted text in Fraunces.",
-      "html": "<section class=\"ds-page\"><h3>Publications</h3><p class=\"ds-lang\">Français, 1 endroit</p><p class=\"ds-chg\">Paru en <del>2024</del> <ins>2025</ins> chez Springer.</p></section>",
-      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-page{background:var(--paper);border-top:1px solid var(--border);padding:20px 32px 12px;color:var(--text)}.ds-page h3{font:650 18px/1.3 var(--font-ui);margin:0 0 12px}.ds-lang{font:400 16px/1.5 var(--font-ui);color:var(--text-muted);margin:0 0 4px}.ds-chg{font:400 19px/1.5 var(--font-display);margin:0}.ds-chg del{color:var(--text-muted);text-decoration-thickness:1.5px}.ds-chg ins{background:var(--ins);text-decoration:underline 1.5px var(--text);text-underline-offset:3px;padding:1px 4px;border-radius:3px;font-weight:600}"
+      "refersTo": "change-block",
+      "description": "The changes to publish, in the conversation under the assistant's last answer: struck-out and inserted text in Fraunces, then the red button and one quiet link.",
+      "html": "<section class=\"ds-block\"><div class=\"ds-in\"><h2>Ce qui va changer</h2><p class=\"ds-sum\">1 changement sur 1 page. Rien n'est encore en ligne.</p><section class=\"ds-page\"><h3>Publications</h3><p class=\"ds-lang\">Français, 1 endroit</p><p class=\"ds-chg\">Paru en <del>2024</del> <ins>2025</ins> chez Springer.</p></section></div><div class=\"ds-foot\"><button class=\"ds-btn ds-go\">Publier</button><button class=\"ds-link\">Tout abandonner</button></div></section>",
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-block{background:var(--paper);border:1px solid var(--border);border-radius:6px;color:var(--text);font:400 18px/1.55 var(--font-ui)}.ds-in{padding:26px 28px 8px}.ds-block h2{font:400 27px/1.2 var(--font-display);font-variation-settings:\"opsz\" 72;letter-spacing:-.015em;margin:0 0 4px}.ds-sum{color:var(--text-muted);margin:0 0 20px;max-width:75ch}.ds-page{border-top:1px solid var(--border);padding:18px 0 10px}.ds-page h3{font:650 18px/1.3 var(--font-ui);margin:0 0 10px}.ds-lang{font:400 16px/1.5 var(--font-ui);color:var(--text-muted);margin:0 0 2px}.ds-chg{font:400 19px/1.5 var(--font-display);margin:0}.ds-chg del{color:var(--text-muted);text-decoration-thickness:1.5px}.ds-chg ins{background:var(--ins);text-decoration:underline 1.5px var(--text);text-underline-offset:3px;padding:1px 4px;border-radius:3px;font-weight:600}.ds-foot{display:flex;align-items:center;gap:28px;flex-wrap:wrap;border-top:1px solid var(--border);padding:14px 28px}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:60px;min-width:300px}.ds-go:hover,.ds-go:active{background:var(--accent-dark)}@media (max-width:899px){.ds-go{width:100%;min-width:0}}.ds-link{display:inline-flex;align-items:center;min-height:48px;color:var(--text);background:none;border:0;padding:10px 0;cursor:pointer;font:400 18px/1.55 var(--font-ui);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border)}.ds-link:hover,.ds-link:active{text-decoration-color:var(--accent)}.ds-link:focus-visible{outline:3px solid var(--text);outline-offset:2px}@media (max-width:899px){.ds-in{padding-left:18px;padding-right:18px}.ds-foot{padding:12px 18px;gap:4px 20px}}"
     },
     {
       "name": "Her Message",
       "kind": "card",
       "refersTo": "her-message",
-      "description": "Her own words in the conversation, on a paper slip.",
+      "description": "Her own words, on a paper slip on the right of the conversation.",
       "html": "<div class=\"ds-turn\"><p class=\"ds-who\">Vous</p><div class=\"ds-said\">Mon bureau a changé : c'est maintenant le 712.</div></div>",
-      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-turn{max-width:62ch;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-who{font-weight:650;font-size:16px;margin:0 0 4px;color:var(--text-muted)}.ds-said{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:14px 18px;display:inline-block;white-space:pre-wrap}"
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-turn{display:flex;flex-direction:column;align-items:flex-end;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-who{font-weight:650;font-size:16px;margin:0 0 4px;color:var(--text-muted)}.ds-said{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:14px 18px;max-width:min(75ch,80%);white-space:pre-wrap}"
+    },
+    {
+      "name": "Photo Comparison",
+      "kind": "custom",
+      "refersTo": "picture-frame",
+      "description": "The current and new home page photo side by side, in frames that have their size before the pictures load. Shown here without a current photo.",
+      "html": "<div class=\"ds-photos\"><figure><p class=\"ds-none\">Aucune photo</p><figcaption>Photo actuelle</figcaption></figure><figure><svg class=\"ds-picture\" role=\"img\" aria-label=\"Nouvelle photo\" viewBox=\"0 0 180 180\"><rect x=\"36\" y=\"18\" width=\"108\" height=\"144\" fill=\"#c8bfad\"/></svg><figcaption>Nouvelle photo</figcaption></figure></div>",
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-photos{display:flex;flex-wrap:wrap;gap:20px}.ds-photos figure{margin:0;width:180px}.ds-picture{box-sizing:border-box;display:block;width:180px;height:180px;object-fit:scale-down;border:1px solid var(--border);border-radius:6px;background:var(--paper)}.ds-none{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:180px;margin:0;padding:12px;text-align:center;border:1px dashed var(--border);border-radius:6px;font:400 16px/1.4 var(--font-ui);color:var(--text-muted)}.ds-photos figcaption{font:400 16px/1.4 var(--font-ui);color:var(--text-muted);margin-top:6px}"
+    },
+    {
+      "name": "Settings Window",
+      "kind": "custom",
+      "refersTo": "settings-window",
+      "description": "\"Réglages\": one question, two answers, in the style shared by every window over the page.",
+      "html": "<div class=\"ds-window\" role=\"group\" aria-label=\"Réglages\"><h2>Réglages</h2><fieldset><legend>Quand vous écrivez un message, la touche Entrée :</legend><label class=\"ds-choice\"><input type=\"radio\" name=\"ds-enter\" checked><span>va à la ligne<small>Pour envoyer, cliquez sur « Envoyer ».</small></span></label><label class=\"ds-choice\"><input type=\"radio\" name=\"ds-enter\"><span>envoie le message<small>Pour aller à la ligne, appuyez sur Maj + Entrée.</small></span></label></fieldset><div class=\"ds-ends\"><button class=\"ds-btn\">Annuler</button><button class=\"ds-btn ds-dark\">Enregistrer</button></div></div>",
+      "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-window{box-sizing:border-box;width:min(520px,100%);background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:28px;font:400 18px/1.55 var(--font-ui);color:var(--text)}.ds-window h2{font:400 27px/1.2 var(--font-display);font-variation-settings:\"opsz\" 72;letter-spacing:-.015em;margin:0 0 18px}.ds-window fieldset{border:0;padding:0;margin:0 0 24px;min-width:0}.ds-window legend{padding:0;margin:0 0 10px;font-weight:600}.ds-choice{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--field-border);border-radius:6px;background:#fff;cursor:pointer}.ds-choice+.ds-choice{margin-top:10px}.ds-choice input{width:22px;height:22px;margin:3px 0 0;accent-color:var(--text);flex:none}.ds-choice input:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-choice small{display:block;font-size:16px;color:var(--text-muted)}.ds-ends{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-dark{background:var(--text);border-color:var(--text);color:#fff}.ds-dark:hover{background:#3a332b}.ds-dark:active{background:#000}@media (max-width:519px){.ds-ends .ds-btn{flex:1 0 100%}}"
     }
   ],
   "narrative": {
     "northStar": "The Proof on the Desk",
-    "overview": "The editing page is the public site's own paper, turned into a desk where one person reads a proof before it goes to print. It reuses the public site's world unchanged: the same parchment ground, ink text, vermillion accent, Fraunces for anything that is read as the site's voice and Bricolage Grotesque for the page's own interface (`packages/website/src/styles/theme.css`; the editor copies those values into `packages/editor/src/styles/theme.css` and loads the same WOFF2 files from `packages/website/public/fonts/`). What changes is the job: the public site displays, the editor checks. So the page is quieter than the site, flat, set in large type, and organised around a single decision at a time.\n\nTwo surfaces share the screen. On the left, the conversation: a narrow reading column on bare parchment where her own words sit on a paper slip and the assistant's replies are plain text. On the right, when there is something to publish, the panel: a sheet of lighter paper headed \"Ce qui va changer\", listing each change by page and language, set in Fraunces so she sees the text as visitors will. The panel's foot holds the only red thing on the page, the button that publishes. Without changes, the conversation has the full width and the panel does not exist.\n\nEverything a reader would call technical is absent from the surface: no status chips, no badges, no icons beyond one tick after \"Publié\", no shadows, no colour coding that is not also said in words.",
+    "overview": "The editing page is the public site's own paper, turned into a desk where one person reads a proof before it goes to print. It reuses the public site's world unchanged: the same parchment ground, ink text, vermillion accent, Fraunces for anything that is read as the site's voice and Bricolage Grotesque for the page's own interface (`packages/website/src/styles/theme.css`; the editor copies those values into `packages/editor/src/styles/theme.css` and loads the same WOFF2 files from `packages/website/public/fonts/`). What changes is the job: the public site displays, the editor checks. So the page is quieter than the site, flat, set in large type, and organised around a single decision at a time.\n\nEverything happens in one conversation, read down one centred column. Her own words sit on paper slips on the right, and the assistant's replies are plain text on bare parchment on the left. When there is something to publish, a block follows the assistant's last answer in the same column: a sheet of lighter paper headed \"Ce qui va changer\", listing each change by page and language, set in Fraunces so she sees the text as visitors will. After the last change comes the only red thing on the page, the button that publishes. Without changes, there is no block. Once she goes on, an earlier publication is one line where it happened.\n\nEverything a reader would call technical is absent from the surface: no status chips, no badges, no icons beyond the tick before a finished publication, no shadows, no colour coding that is not also said in words.",
     "keyCharacteristics": [
       "The public site's palette and fonts, unchanged, on a flat parchment-and-paper page.",
       "One red button at most, and it is the one that acts on the public site.",
       "Fraunces for the site's text and for titles; Bricolage Grotesque for the interface.",
-      "Large type (18px body, nothing under 16px) and large targets (48px minimum, 54 to 64px buttons).",
+      "Large type (18px body, nothing under 16px) and large targets (48px minimum, 54 to 60px buttons).",
       "Hairline rules (1px, `rule`) separate regions; no elevation anywhere."
     ],
     "rules": [
       {
         "name": "The One Red Button Rule",
-        "body": "Vermillion fills exactly one control, the one that publishes or undoes a publication; it sits in the panel's foot and there is never a second. Problems are written in Vermillion Deep text, never shown as red buttons or red fills.",
+        "body": "Vermillion fills exactly one control, the one that publishes, undoes or restores a publication; it sits on the left of the block, after the last change and away from \"Envoyer\", and there is never a second. Problems are written in Vermillion Deep text, never shown as red buttons or red fills.",
         "section": "colors"
       },
       {
@@ -367,18 +387,20 @@
     ],
     "dos": [
       "**Do** take colours and fonts from the public site's theme (`--bg` #f3ede1, `--text` #1a1612, `--accent` #b22222, Fraunces, Bricolage Grotesque) and keep the editor's copy in step with it.",
-      "**Do** keep vermillion (#b22222) for the single button that publishes or undoes a publication, in the panel's foot.",
+      "**Do** keep vermillion (#b22222) for the single button that publishes, undoes or restores a publication, on the left of the block after the last change.",
       "**Do** set text that will appear on the public site in Fraunces, and the interface in Bricolage Grotesque.",
       "**Do** keep body text at 18px, nothing under 16px, and every control at least 48px high.",
       "**Do** raise surfaces with paper (#fbf8f1) and a 1px rule (#c8bfad), never a shadow.",
+      "**Do** reserve a picture's space before it loads, and show it whole.",
       "**Do** say every state in a sentence, and show removals and insertions by strike-through and underline as well as by colour.",
       "**Do** keep the 3px ink focus outline on every control and stop the pulsing dots under reduced motion."
     ],
     "donts": [
       "**Don't** add a second red button, or fill anything else with vermillion: problems are vermillion-deep text (#8f1a1a).",
-      "**Don't** add shadows, gradients, icons, badges or status chips; the tick after \"Publié\" is the only pictogram.",
-      "**Don't** introduce a radius other than 6px for ordinary surfaces (8px dialog, 3px insertion).",
-      "**Don't** put two dark buttons in the same region: each of the composer, the panel, a sign-in step and the dialog has one dark (or red) choice, and the others are plain buttons or text links."
+      "**Don't** add shadows, gradients, icons, badges or status chips; the tick before a finished publication (\"Publié\", \"Publication annulée\", \"Publication rétablie\") is the only pictogram.",
+      "**Don't** introduce a radius other than 6px for ordinary surfaces (8px windows over the page, 3px insertion).",
+      "**Don't** give the block of changes a scroll of its own, or let a bar stick over the conversation.",
+      "**Don't** put two dark buttons in the same region: each of the composer, the block, a sign-in step and a window has one dark (or red) choice, and the others are plain buttons or text links."
     ]
   }
 }

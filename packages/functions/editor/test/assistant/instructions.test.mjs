@@ -47,3 +47,14 @@ test('covers the points the owner asked for', () => {
   for (const needle of [/français/i, /une question à la fois/i, /année/i, /Le Roux, B\./, /<strong>Le Roux B\.<\/strong>/, /jamais.*publi/i, /PDF/, /propriétaire/i, /never orders/i])
     assert.match(text, needle);
 });
+
+// The changes follow the answer in the conversation: there is nothing beside it to look at.
+test('the assistant sends the user below its answer, not to a panel', () => {
+  assert.doesNotMatch(text, /panel|panneau|à droite/i);
+  assert.match(text, /vérifier ci-dessous/);
+});
+
+// After an undo, the same action puts the publication back, which must not be called an undo.
+test('showing what follows an undone publication is worded as restoring it', () => {
+  assert.match(text, /put back online[\s\S]*"rétablir", not "annuler"/);
+});

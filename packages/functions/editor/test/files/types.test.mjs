@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { looksRight, typeOf } from '../../lib/files/types.mjs'
+import { isPicture, looksRight, typeOf } from '../../lib/files/types.mjs'
 
 const bytes = (text) => new TextEncoder().encode(text)
 
@@ -52,4 +52,9 @@ test('ordinary content is accepted', () => {
 
 test('a name of an unknown type never looks right', () => {
   assert.equal(looksRight('a.exe', bytes('MZ')), false)
+})
+
+test('pictures are JPEG, PNG, GIF and WebP by any capitalization', () => {
+  for (const name of ['a.jpg', 'a.JPEG', 'a.png', 'a.Gif', 'a.webp']) assert.equal(isPicture(name), true, name)
+  for (const name of ['a.pdf', 'a.svg', 'png', 'a.zip']) assert.equal(isPicture(name), false, name)
 })

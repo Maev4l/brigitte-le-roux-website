@@ -4,8 +4,8 @@ import { linksIn } from '../draft/links.mjs'
 export const DEADLINE_MS = 12 * 60_000
 export const PUBLICATION_KEY = 'publication.json'
 export const publicationKey = (id) => `publications/${id}.json`
-export const BUSY_PUBLISH = 'Mise en ligne en cours…'
-export const BUSY_UNDO = 'Annulation en cours…'
+// By the kind that gets recorded, so that a restore is never called an undo while it runs.
+export const BUSY = { publish: 'Mise en ligne en cours…', undo: 'Annulation en cours…', restore: 'Rétablissement en cours…' }
 export const DRAFT_FIRST = "Publiez ou abandonnez d'abord les changements en cours."
 
 export class PublishFailed extends Error {
@@ -16,8 +16,10 @@ export class PublishFailed extends Error {
   }
 }
 
-export const nameTaken = (name) =>
-  `Cette publication ne peut plus être annulée : un fichier « ${name} » existe maintenant sur le site.`
+// `kind` is what gets recorded: undoing an undo is a restore, and the user is told so in those words.
+export const cannot = (kind) => `Cette publication ne peut plus être ${kind === 'restore' ? 'rétablie' : 'annulée'}`
+
+export const nameTaken = (name, kind) => `${cannot(kind)} : un fichier « ${name} » existe maintenant sur le site.`
 
 // Names that a publication or an undo placed or took off. The site's cache and visitors'
 // browsers may still serve the old file under such a name, so a new file never takes it.
@@ -53,6 +55,12 @@ export const versionOf = ({ files, place, takeOff }) =>
     )
     .digest('hex')
 
+// A new or restored home page photo is not on the site: the panel shows the private copy.
+export const privatePhotoUrls = async (place, uploads) => {
+  const photo = place.find(({ variant }) => variant === 'photo.jpg')
+  return photo ? { after: await uploads.viewLink(photo.fileId, photo.variant) } : {}
+}
+
 const SITE = 'brigitte-le-roux.com'
 
 // Names of the files under /data/ that a file links to.
@@ -80,6 +88,7 @@ const MAX_HEADLINE = 72
 
 export const summaryOf = ({ kind, titles }) => {
   if (kind === 'undo') return 'content: annulation de la dernière publication'
+  if (kind === 'restore') return 'content: rétablissement de la dernière publication'
   const named = `content: mise à jour (${titles.join(', ')})`
   if (titles.length > 0 && named.length <= MAX_HEADLINE) return named
   if (titles.length === 1) return "content: mise à jour d'une partie du site"

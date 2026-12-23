@@ -1,5 +1,6 @@
 import { routePath } from 'hono/route'
 import { sentIds } from '../publish/view.mjs'
+import { ENTER_VALUES } from '../store/settings.mjs'
 import { describeError } from './log.mjs'
 import { streamResponse } from './stream.mjs'
 
@@ -30,7 +31,7 @@ const readJson = async (c) => {
   }
 }
 
-export const registerRoutes = (app, { store, usage, publisher, assistant, uploads, sweep, deployment, log, newId, pingMs }) => {
+export const registerRoutes = (app, { store, usage, publisher, assistant, uploads, settings, sweep, deployment, log, newId, pingMs }) => {
   const label = (c) => `${c.req.method} ${routePath(c)}`
 
   const handle = (fn) => async (c) => {
@@ -194,6 +195,14 @@ export const registerRoutes = (app, { store, usage, publisher, assistant, upload
     }
     await uploads.remove(id)
     return view(c)
+  }))
+
+  // Kept apart from the state, so that a failure to read it never keeps the page from opening.
+  app.get('/api/settings', handle(async (c) => c.json(await settings.read(c.get('claims').sub))))
+  app.post('/api/settings', handle(async (c) => {
+    const { enter } = await readJson(c)
+    if (!ENTER_VALUES.includes(enter)) throw refuse("Ce réglage n'existe pas.")
+    return c.json(await settings.write(c.get('claims').sub, { enter }))
   }))
 
   app.get('/api/deployment', handle(async (c) => c.json({ status: await deployment() })))

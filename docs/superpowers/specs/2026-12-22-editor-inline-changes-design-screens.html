@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mettre à jour mon site (mockup)</title>
+<link rel="icon" type="image/svg+xml" href="/files/favicon.svg">
+<style>
+@font-face{font-family:'Fraunces';src:url('/files/fraunces-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/fraunces-variable.woff2') format('woff2');font-weight:100 900}
+@font-face{font-family:'Bricolage Grotesque';src:url('/files/bricolage-grotesque-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/bricolage-grotesque-variable.woff2') format('woff2');font-weight:200 800}
+:root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--muted:#4a4138;--border:#c8bfad;--field:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--col:1120px;
+--display:'Fraunces',Georgia,serif;--ui:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:400 18px/1.55 var(--ui);display:flex;flex-direction:column;height:100vh}
+button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+
+/* Mockup controls: not part of the page */
+.mock{background:#24303a;color:#fff;padding:8px 20px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:500 14px/1.3 system-ui,sans-serif}
+.mock b{margin:0 6px 0 0}
+.mock b+button{margin-left:0}
+.mock .gap{width:18px}
+.mock button{background:#3a4954;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer;font:inherit}
+.mock button[aria-pressed=true]{background:#fff;color:#24303a}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 32px 18px;border-bottom:1px solid var(--border)}
+.top .name{font:300 28px/1 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.02em}
+.top nav{display:flex;gap:28px}
+.link,.top a{display:inline-flex;align-items:center;min-height:48px;color:var(--text);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border);background:none;border:0;padding:10px 0;cursor:pointer}
+.link:hover,.top a:hover{text-decoration-color:var(--accent)}
+.link[disabled]{opacity:.5;cursor:default;text-decoration:none}
+
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.log{flex:1;min-height:0;overflow:auto;position:relative}
+.col{width:100%;max-width:calc(var(--col) + 64px);margin:0 auto;padding-left:32px;padding-right:32px}
+.log .col{padding-top:32px;padding-bottom:28px}
+.turn{margin:0 0 30px}
+.turn>p,.turn>.prose{max-width:75ch}
+.turn p{margin:0 0 10px}
+.who{font-weight:650;font-size:16px;margin:0 0 4px!important;color:var(--muted)}
+.me{display:flex;flex-direction:column;align-items:flex-end}
+.said{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:14px 18px;max-width:min(75ch,80%)}
+.busy{display:flex;align-items:center;gap:14px;color:var(--muted)}
+.dots{display:flex;gap:5px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--muted);animation:p 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes p{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
+
+/* The changes, inside the assistant's turn */
+.block{background:var(--paper);border:1px solid var(--border);border-radius:6px;margin-top:18px}
+.block .in{padding:26px 28px 8px}
+.block h2{font:400 27px/1.2 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.015em;margin:0 0 4px}
+.block h2.err{color:var(--accent-dark)}
+.block .sum{color:var(--muted);margin:0 0 20px}
+.block .keep{max-width:75ch;margin:0 0 16px}
+.page{border-top:1px solid var(--border);padding:18px 0 10px}
+.page h3{font:650 18px/1.3 var(--ui);margin:0 0 10px}
+.langs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:4px 40px}
+.chg{margin:0 0 14px}
+.chg p{font:400 19px/1.5 var(--display);margin:0 0 6px;max-width:70ch}
+.chg p.lang{font:400 16px/1.5 var(--ui);color:var(--muted);margin-bottom:2px}
+del{color:var(--muted);text-decoration-thickness:1.5px}
+ins{text-decoration:underline 1.5px var(--text);text-underline-offset:3px;background:var(--ins);padding:1px 4px;border-radius:3px;font-weight:600}
+.foot{border-top:1px solid var(--border);border-radius:0 0 6px 6px;padding:14px 28px}
+.foot .row{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.note{font-size:16px;color:var(--muted);margin:0 0 10px}
+.alert{border:1px solid var(--border);background:#fff;border-radius:6px;padding:14px 18px;margin:4px 0 16px!important}
+
+/* Pictures only: any other file is a line of text */
+.pics{display:flex;flex-wrap:wrap;gap:20px;margin:4px 0 14px}
+.pics figure{margin:0;width:180px}
+.pics .pic{height:180px;border:1px solid var(--border);border-radius:6px;background:#e4dccb;display:grid;place-items:end center;overflow:hidden}
+.pics .pic svg{width:70%;color:#b9ad97}
+.pics figcaption{font-size:16px;line-height:1.4;color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
+
+dialog{border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--text);padding:28px;width:min(520px,calc(100% - 40px))}
+dialog::backdrop{background:rgba(26,22,18,.5)}
+dialog h2{font:400 27px/1.2 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.015em;margin:0 0 18px}
+fieldset{border:0;padding:0;margin:0 0 24px}legend{padding:0;margin:0 0 10px;font-weight:600}
+.choice{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--field);border-radius:6px;background:#fff;cursor:pointer}
+.choice+.choice{margin-top:10px}
+.choice input{width:22px;height:22px;margin:3px 0 0;accent-color:var(--text);flex:none}
+.choice small{display:block;font-size:16px;color:var(--muted)}
+.ends{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+
+/* After a publication: the block becomes a short trace */
+.done{border:1px solid var(--border);background:var(--paper);border-radius:6px;margin-top:18px;padding:22px 28px 16px}
+.done h2{font:400 27px/1.2 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.015em;margin:0 0 4px}
+.done .row{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin:16px 0 12px}
+.tick{color:var(--ok);vertical-align:-3px;margin-right:10px}
+.trace{color:var(--muted);margin:14px 0 0!important}
+.trace b{font-weight:650;color:var(--text)}
+.trace .tick{width:18px;height:18px;margin-right:8px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:12px 24px;border-radius:6px;border:1px solid var(--field);background:var(--paper);cursor:pointer;font-weight:550;white-space:nowrap;text-decoration:none;color:inherit}
+.btn:hover{background:#fff}
+.btn.dark{background:var(--text);border-color:var(--text);color:#fff}.btn.dark:hover{background:#3a332b}
+.btn[disabled]{opacity:.5;cursor:default}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:60px;min-width:300px}
+.btn.go:hover{background:var(--accent-dark)}
+.btn.go.working{opacity:1;background:var(--accent-dark);cursor:progress}
+
+.compose{border-top:1px solid var(--border)}
+.compose .col{padding-top:16px;padding-bottom:18px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.compose .side{display:flex;flex-direction:column;gap:8px}
+.compose .files{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px}
+.file{display:flex;align-items:center;gap:18px;background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:8px 16px;width:fit-content;max-width:100%}
+.file small{display:block;font-size:16px;color:var(--muted)}
+.me .file{margin-top:10px}
+/* Three lines, always: longer text scrolls inside the box */
+.compose textarea{flex:1;min-width:0;height:116px;overflow:auto;resize:none;background:#fff;border:1px solid var(--field);border-radius:6px;padding:12px 16px;display:block}
+textarea::placeholder{color:#6a6053}
+.home{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:8vh}
+.home h1{font:300 46px/1.08 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance}
+.home p{margin:0 0 26px;max-width:62ch}
+.home textarea{width:100%;height:116px;overflow:auto;resize:none;display:block;background:#fff;border:1px solid var(--field);border-radius:6px;padding:14px 16px}
+.acts{display:flex;justify-content:space-between;gap:16px;margin-top:14px}
+
+@media(max-width:899px){
+body{height:auto;min-height:100vh}.log{overflow:visible}
+.top{padding:16px 20px;flex-wrap:wrap}.col{padding-left:20px;padding-right:20px}
+.home h1{font-size:34px}.said{max-width:92%}
+.block .in,.done{padding-left:18px;padding-right:18px}.foot{padding:12px 18px}.foot .row{gap:4px 20px}.btn.go{width:100%;min-width:0}
+.compose textarea{flex:1 0 100%}.compose .side{flex:1 0 100%;flex-direction:row;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<div class="mock" id="mock"></div>
+<header class="top"><div class="name">Mettre à jour mon site</div>
+<nav><a href="#">Voir le site</a><button type="button" class="link" data-set="open">Réglages</button><a href="#">Se déconnecter</a></nav></header>
+<dialog id="settings" aria-labelledby="settings-title"><form method="dialog">
+<h2 id="settings-title">Réglages</h2>
+<fieldset><legend>Quand vous écrivez un message, la touche Entrée&nbsp;:</legend>
+<label class="choice"><input type="radio" name="enter" value="line" checked><span>va à la ligne<small>Pour envoyer, cliquez sur «&nbsp;Envoyer&nbsp;».</small></span></label>
+<label class="choice"><input type="radio" name="enter" value="send"><span>envoie le message<small>Pour aller à la ligne, appuyez sur Maj&nbsp;+&nbsp;Entrée.</small></span></label>
+</fieldset>
+<div class="ends"><button class="btn" value="cancel">Annuler</button><button class="btn dark" value="save">Enregistrer</button></div>
+</form></dialog>
+<main id="main"></main>
+<script>
+const tick = '<svg class="tick" aria-hidden="true" viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg>'
+const me = (t) => `<div class="turn me"><p class="who">Vous</p><div class="said">${t}</div></div>`
+const bot = (t, extra = '') => `<div class="turn bot"><p class="who">Assistant</p><p>${t}</p>${extra}</div>`
+const busy = (t) => `<div class="turn"><p class="who">Assistant</p><div class="busy"><span class="dots"><i></i><i></i><i></i></span>${t}</div></div>`
+const swap = (a, x, y, b = '') => `<p>${a} <del>${x}</del> <ins>${y}</ins>${b}</p>`
+const lang = (name, n, body) => `<div class="chg"><p class="lang">${name}, ${n} ${n > 1 ? 'endroits' : 'endroit'}</p>${body}</div>`
+const page = (t, ...langs) => `<section class="page"><h3>${t}</h3><div class="langs">${langs.join('')}</div></section>`
+const list = (x = '731-E', y = '812-B', undo = false) =>
+  page("Page d'accueil",
+    lang('Français', 2, swap('45 rue des Saints-Pères · 75270 Paris · Bureau', x, y) + swap('(45 rue des Saints-Pères, bureau', x, y, ')')),
+    lang('Anglais', 2, swap('45 rue des Saints-Pères · 75270 Paris · Office', x, y) + swap('(45 rue des Saints-Pères, office', x, y, ')'))) +
+  page('Page Bureau',
+    lang('Français', 2, swap('Bureau', x, y) + `<p>${undo ? '<ins>' : '<del>'}Au 7ème étage, en sortant de l'ascenseur tourner à droite, passer les doubles portes : le bureau est le premier à droite (porte 731-E).${undo ? '</ins>' : '</del>'}</p>`))
+const article = page('Page Publications',
+  lang('Français', 1, '<p><ins>Lebaron, F., Le Roux, B. (2013). Structured Data Analysis and Inference. Poetics.</ins></p>'),
+  lang('Anglais', 1, '<p><ins>Lebaron, F., Le Roux, B. (2013). Structured Data Analysis and Inference. Poetics.</ins></p>'))
+const many = Array.from({ length: 6 }, (_, i) => page(`Publication ${i + 1}`, lang('Français', 1, swap('Année', '2012', '2013')), lang('Anglais', 1, swap('Year', '2012', '2013')))).join('')
+
+const block = ({ title = 'Ce qui va changer', sum = "6 changements sur 2 pages. Rien n'est encore en ligne.", say = '', body = list(), go = 'Publier', other = 'Tout abandonner', off = false, working = false, note = '' } = {}) => `
+<section class="block" aria-label="Changements"><div class="in"><h2>${title}</h2><p class="sum">${sum}</p>${body}</div>
+<div class="foot">${say}${note ? `<p class="note">${note}</p>` : ''}<div class="row"><button class="btn go${working ? ' working' : ''}" ${off || working ? 'disabled' : ''} ${go === 'Publier' || go === 'Annuler la publication' || go === 'Réessayer' ? `data-go="${go === 'Annuler la publication' ? 'undone' : 'published'}"` : ''}>${go}</button><button class="link" ${off || working ? 'disabled' : ''}>${other}</button></div></div></section>`
+const done = (undo = false) => `<section class="done" aria-label="Changements"><h2>${tick}${undo ? 'Publication annulée' : 'Publié'}</h2><p>6 changements sur 2 pages. Le site sera à jour dans une minute environ.</p>
+<div class="row"><a class="btn dark" href="#">Voir le site</a>${undo ? '<button class="btn">Rétablir cette publication</button>' : '<button class="btn" data-go="undo">Annuler cette publication</button>'}</div>
+<p class="note">Si l'ancien texte apparaît encore, attendez un peu et actualisez la page.</p></section>`
+const trace = `<p class="trace">${tick}<b>Publié</b> · 6 changements sur 2 pages</p>`
+
+const file = (n, d, x = '') => `<div class="file"><span>${n}<small>${d}</small></span>${x}</div>`
+const pic = (caption, kind = 'face') => `<figure><div class="pic">${kind === 'face' ? '<svg viewBox="0 0 100 100" aria-hidden="true" fill="currentColor"><circle cx="50" cy="36" r="20"/><path d="M12 100c0-26 17-38 38-38s38 12 38 38z"/></svg>' : '<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M10 88V12M10 88h80M20 70l18-22 16 10 26-34"/></svg>'}</div><figcaption>${caption}</figcaption></figure>`
+const start = me("Mon bureau a changé, c'est maintenant le 812-B.") +
+  bot("Votre bureau est indiqué à six endroits, sur la page d'accueil et la page Bureau. La page Bureau explique aussi le chemin depuis l'ascenseur du 7ème étage. Est-ce qu'il change ?") +
+  me('Oui, enlève ce paragraphe.')
+const ready = "J'ai préparé le changement. Vérifiez-le ci-dessous, puis cliquez sur « Publier »."
+const ask = 'Ajoute cet article à mes publications : « Structured Data Analysis and Inference », avec Frédéric Lebaron, dans Poetics, en 2013.'
+
+const states = {
+  ready: ['1. Ready', start + bot(ready, block())],
+  long: ['2. Long list', start + bot(ready, block({ sum: "18 changements sur 8 pages. Rien n'est encore en ligne.", body: list() + many }))],
+  more: ['3. New request', start + bot(ready, block({ off: true, note: 'Attendez la fin de la réponse pour publier.' })) + me(ask) + busy('Je lis la liste des publications…')],
+  added: ['4. Block moved down', start + bot(ready) + me(ask) + bot("C'est prêt : l'article s'ajoute aux changements précédents. Vérifiez ci-dessous.", block({ sum: "8 changements sur 3 pages. Rien n'est encore en ligne.", body: list() + article }))],
+  files: ['5. Files', me("Remplace ma photo sur la page d'accueil par celle-ci, et ajoute les trois autres fichiers à la page Logiciels.").replace('</div></div>', '</div>' + file('portrait-2026.jpg', 'Image, 1,8 Mo') + file('CognitiveTests.xls', 'XLS, 340 Ko') + file('spad-exemples.zip', 'ZIP, 12,4 Mo') + file('nuage-de-points.png', 'Image, 0,3 Mo') + '</div>') + bot("C'est prêt. Vérifiez ci-dessous.", block({ sum: "6 changements sur 3 pages. Rien n'est encore en ligne.", body:
+    page("Page d'accueil", '<div class="chg"><p class="lang">Photo</p><div class="pics">' + pic('Photo actuelle') + pic('Nouvelle photo') + '</div></div>') +
+    page('Page Logiciels', lang('Français', 1, '<p><ins>Données et exemples pour SPAD</ins></p>'), lang('Anglais', 1, '<p><ins>Data and examples for SPAD</ins></p>')) +
+    page('Fichiers', '<div class="chg"><p class="lang">Nouveaux fichiers</p><p><ins>CognitiveTests.xls (XLS, 340 Ko)</ins></p><p><ins>spad-exemples.zip (ZIP, 12,4 Mo)</ins></p><p><ins>nuage-de-points.png (Image, 0,3 Mo)</ins></p><div class="pics">' + pic('nuage-de-points.png', 'chart') + '</div></div>') }))],
+  publishing: ['6. Publishing', start + bot(ready, block({ go: 'Publication en cours…', working: true }))],
+  published: ['7. Published', start + bot(ready, done())],
+  after: ['8. Later request', start + bot(ready, trace) + me(ask) + bot("C'est prêt. Vérifiez ci-dessous.", block({ sum: "2 changements sur 1 page. Rien n'est encore en ligne.", body: article }))],
+  undo: ['9. Undo, to confirm', start + bot(ready, trace) + bot('Voici ce qui reviendra comme avant.', block({ title: 'Ce qui va revenir comme avant', sum: '6 changements sur 2 pages.', body: list('812-B', '731-E', true), go: 'Annuler la publication', other: 'Ne rien changer' })).replace('<p>Voici ce qui reviendra comme avant.</p>', '')],
+  undone: ['10. Undone', start + bot(ready, trace) + bot('', done(true)).replace('<p></p>', '')],
+  failed: ['11. Failed', start + bot(ready, block({ say: `<h2 class="err">La publication n'a pas abouti</h2><p class="keep">Rien n'a changé sur le site, et vos changements sont conservés. Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.</p>`, go: 'Réessayer' }))],
+  recheck: ['12. Check again', start + bot(ready, block({ say: `<p class="alert">Le site a changé entre-temps. Vérifiez à nouveau les changements avant de publier.</p>` }))],
+  typing: ['13. Long message', start + bot("C'est noté. Quel texte voulez-vous mettre à la place ?")],
+  home: ['14. Home', null],
+  settings: ['15. Settings', start + bot("C'est noté. Quel texte voulez-vous mettre à la place ?")],
+}
+const compose = `<form class="compose" onsubmit="return false"><div class="col"><textarea rows="1" aria-label="Votre message" placeholder="Écrivez ici ce que vous voulez changer"></textarea><div class="side"><button type="button" class="btn">Joindre un fichier</button><button class="btn dark">Envoyer</button></div></div></form>`
+const longText = `Voici le nouveau texte de la page Recherches :\n\nMes travaux portent sur l'analyse géométrique des données.\nIls concernent d'abord l'analyse des correspondances multiples.\nIls concernent aussi l'inférence combinatoire.\nEnfin, ils s'appliquent aux enquêtes en sciences sociales.\nMerci de garder le dernier paragraphe tel quel.`
+const composeLong = compose.replace('</textarea>', `${longText}</textarea>`).replace('</div></div></form>', '</div><div class="files">' + file('CognitiveTests.xls', 'XLS, 340 Ko, bien reçu', '<button type="button" class="link">Retirer</button>') + '</div></div></form>')
+const homeView = `<div class="home"><div class="col"><h1>Que voulez-vous changer sur votre site&nbsp;?</h1><p>Écrivez-le avec vos mots. Rien n'est publié avant que vous ayez vu le résultat et cliqué sur «&nbsp;Publier&nbsp;».</p><textarea aria-label="Votre message" placeholder="Écrivez ici ce que vous voulez changer"></textarea><div class="acts"><button class="btn">Joindre un fichier</button><button class="btn dark">Envoyer</button></div></div></div>`
+
+let now = new URLSearchParams(location.hash.slice(1)).get('etat') || 'ready'
+let width = new URLSearchParams(location.hash.slice(1)).get('largeur') || '1120'
+const mock = document.getElementById('mock')
+const main = document.getElementById('main')
+const draw = () => {
+  document.documentElement.style.setProperty('--col', width === 'full' ? '100vw' : `${width}px`)
+  mock.innerHTML = '<b>Mockup:</b>' + Object.entries(states).map(([id, [label]]) => `<button data-go="${id}" aria-pressed="${id === now}">${label}</button>`).join('') +
+    '<span class="gap"></span><b>Width:</b>' + [['696', 'Today'], ['960', '960'], ['1120', '1120'], ['full', 'Full']].map(([w, l]) => `<button data-w="${w}" aria-pressed="${w === width}">${l}</button>`).join('')
+  main.innerHTML = now === 'home' ? homeView : `<div class="log" tabindex="-1"><div class="col">${states[now][1]}</div></div>${now === 'more' || now === 'publishing' ? compose.replace('class="btn dark"', 'class="btn dark" disabled') : now === 'typing' ? composeLong : compose}`
+  const log = main.querySelector('.log')
+  if (!log) return
+  // The conversation is always at its end, so that the buttons are in view without scrolling.
+  log.scrollTop = log.scrollHeight
+}
+const settings = document.getElementById('settings')
+let enter = 'line'
+const openSettings = () => { settings.querySelector(`[value=${enter}]`).checked = true; settings.returnValue = ''; settings.showModal() }
+settings.addEventListener('close', () => { if (settings.returnValue === 'save') enter = settings.querySelector('input:checked').value })
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName !== 'TEXTAREA' || e.key !== 'Enter' || e.isComposing) return
+  if (e.ctrlKey || e.metaKey || (enter === 'send' && !e.shiftKey)) {
+    e.preventDefault()
+    if (!e.target.value.trim()) return
+    const log = main.querySelector('.log')
+    if (!log) return
+    const mine = document.createElement('div')
+    mine.innerHTML = me('')
+    mine.querySelector('.said').textContent = e.target.value
+    mine.querySelector('.said').style.whiteSpace = 'pre-wrap'
+    log.firstElementChild.append(mine.firstElementChild)
+    e.target.value = ''
+    log.scrollTop = log.scrollHeight
+  }
+})
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-set]')) return openSettings()
+  const b = e.target.closest('[data-go],[data-w]')
+  if (e.target.closest('a')) e.preventDefault()
+  if (!b) return
+  if (b.dataset.w) width = b.dataset.w
+  else now = b.dataset.go
+  draw()
+  if (now === 'settings' && !b.dataset.w) openSettings()
+})
+draw()
+if (now === 'settings') openSettings()
+</script>
+</body>
+</html>

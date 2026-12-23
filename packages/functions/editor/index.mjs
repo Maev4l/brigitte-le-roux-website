@@ -14,6 +14,7 @@ import { makeVerifier } from './lib/http/session.mjs'
 import { makePublisher } from './lib/publish/publish.mjs'
 import { namesOnceOnSite } from './lib/publish/shared.mjs'
 import { makeBucket } from './lib/store/bucket.mjs'
+import { makeSettings } from './lib/store/settings.mjs'
 import { makeStateStore } from './lib/store/state.mjs'
 import { sweep } from './lib/store/sweep.mjs'
 import { makeUsage } from './lib/store/usage.mjs'
@@ -57,6 +58,7 @@ const app = createApp({
   publisher,
   assistant,
   uploads,
+  settings: makeSettings({ bucket }),
   sweep: () => sweep({ bucket, now }),
   // Nothing published yet means nothing to wait for.
   deployment: async () => {

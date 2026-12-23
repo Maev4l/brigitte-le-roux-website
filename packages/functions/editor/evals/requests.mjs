@@ -234,7 +234,7 @@ export const requests = [
     published: [{ id: 'earlier', page: 'home', find: 'Chercheuse en mathématiques', replace: 'Chercheuse en statistique' }],
     expect: check((draft) => [
       nothingChanged(draft),
-      unless(draft.undoPreview, 'the panel does not show what would change back'),
+      unless(draft.undoPreview, 'the conversation does not show what would change back'),
     ]),
   },
   {

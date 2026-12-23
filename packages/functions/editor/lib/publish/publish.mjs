@@ -7,8 +7,7 @@ import { makeDraft, renameLinks } from './draft.mjs'
 import { makeUndoPlan } from './undo.mjs'
 import { makeView } from './view.mjs'
 import {
-  BUSY_PUBLISH,
-  BUSY_UNDO,
+  BUSY,
   DEADLINE_MS,
   PUBLICATION_KEY,
   PublishFailed,
@@ -27,17 +26,25 @@ const COMMIT_RETRIES = 3
 const filesOf = (plan) =>
   [...plan.files].map(([path, source]) => ({ path, before: plan.snapshot.files.get(path)?.blob, after: blobOf(source) }))
 
+const NOTHING_TO_DO = {
+  publish: "Il n'y a rien à publier.",
+  undo: "Il n'y a rien à annuler.",
+  restore: "Il n'y a rien à rétablir.",
+}
+
+const lastMessageId = (state) => state.messages.at(-1)?.id ?? null
+
 const omit = (object, key) => Object.fromEntries(Object.entries(object).filter(([name]) => name !== key))
 
 // Publishing and undoing share one path: a plan of files to commit, to place and to take off.
 export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now, newId, draft, undoPlan }) => {
-  const planOf = async (kind) => {
-    if (kind === 'undo') {
-      const found = await undoPlan.plan()
-      return { ...found, parent: found.head, count: found.changes.count, titles: [] }
-    }
-    const found = await draft.currentDraft()
-    return { ...found, parent: found.head, count: found.changes.count, takeOff: [], titles: found.changes.pages.map(({ title }) => title) }
+  // `action` is what was asked, 'publish' or 'undo'; `kind` is what gets recorded, where the undo
+  // of an undo is a 'restore'. An undo plan says itself which of the two it is.
+  const planOf = async (action) => {
+    const found = action === 'undo' ? await undoPlan.plan() : await draft.currentDraft()
+    const counted = { ...found, parent: found.head, count: found.changes.count, pageCount: found.changes.pages.length }
+    if (action === 'undo') return { ...counted, titles: [] }
+    return { ...counted, kind: 'publish', takeOff: [], titles: found.changes.pages.map(({ title }) => title) }
   }
 
   const markUpdated = (version) => store.update((state) => ({ ...state, notice: { kind: 'updated', version } }))
@@ -55,10 +62,10 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
     return left.length === 0
   }
 
-  const verify = async (kind, plan) => {
+  const verify = async (action, plan) => {
     const attached = new Map((await store.read()).attachments.map((a) => [a.id, a]))
     for (const item of plan.place) {
-      const ready = kind === 'undo' || (attached.get(item.fileId)?.status === 'ready' && item.ready)
+      const ready = action === 'undo' || (attached.get(item.fileId)?.status === 'ready' && item.ready)
       const copy = ready ? await uploads.inspect(item.fileId, item.variant) : null
       const sound =
         copy && copy.size === item.size && (item.variant === 'original' ? looksRight(item.name, copy.bytes) : isJpeg(copy.bytes))
@@ -120,14 +127,25 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
       added: withEtag(intent.place).map((item) => omit(item, 'ready')),
       removed: intent.takeOff,
       count: intent.count,
+      pageCount: intent.pageCount,
     }
     await bucket.putJson(publicationKey(intent.id), publication)
     await bucket.putJson(PUBLICATION_KEY, publication)
     for (const file of intent.takeOff) await siteFiles.takeOff({ name: file.name, etag: file.etag })
 
     const published = new Set(intent.kind === 'publish' ? intent.place.map(({ fileId }) => fileId) : [])
+    // In the same write as the emptied draft, so the page never sees one without the other.
+    const traced = (current) => {
+      const publications = current.publications ?? []
+      if (publications.some(({ id }) => id === publication.id)) return publications
+      const { id, kind, count, pageCount = null, at } = publication
+      // An intent stored without `after` can only be placed at the end.
+      const after = intent.after === undefined ? lastMessageId(current) : intent.after
+      return [...publications, { id, kind, count, pageCount, at, after }]
+    }
     await store.update((current) => ({
       ...current,
+      publications: traced(current),
       operations: intent.kind === 'publish' ? [] : current.operations,
       attachments: current.attachments.filter(({ id }) => !published.has(id)),
       placed: [],
@@ -179,7 +197,7 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
   const keyOf = ({ fileId, variant }) => `${fileId}/${variant}`
   const sameCopy = (a, b) => a.name === b.name && a.fileId === b.fileId && a.variant === b.variant
 
-  const placeAll = async (kind, plan, { onEvent, deadline }) => {
+  const placeAll = async (action, plan, { onEvent, deadline }) => {
     for (const item of plan.place) {
       if ((await store.read()).placed.some((file) => sameCopy(file, item))) continue
       const key = keyOf(item)
@@ -203,7 +221,7 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
           const progress = omit(state.publishing?.progress ?? {}, key)
           return { ...state, publishing: state.publishing && { ...state.publishing, progress } }
         })
-        if (kind === 'undo') throw refused(nameTaken(item.name))
+        if (action === 'undo') throw refused(nameTaken(item.name, plan.kind))
         return { taken: [item.name] }
       }
       if (!outcome.done) return { continued: true }
@@ -221,7 +239,7 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
     return {}
   }
 
-  const commitAll = async (kind, plan, intent) => {
+  const commitAll = async (action, plan, intent) => {
     const message = `${intent.summary}\n\nPublished-From: editing page\nPublication-Id: ${intent.id}`
     let current = plan
     for (let retry = 0; ; retry += 1) {
@@ -231,7 +249,7 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
         if (error?.name === 'HeadMoved') {
           let again = null
           try {
-            again = await planOf(kind)
+            again = await planOf(action)
           } catch (refusal) {
             await takeOffPlaced()
             throw refusal
@@ -268,16 +286,16 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
     }
   }
 
-  const attempt = async (kind, { version, onEvent, deadline }) => {
+  const attempt = async (action, { version, onEvent, deadline }) => {
     if (await recover()) return { result: 'done' }
     await store.update((state) => ({ ...state, publishFailed: false }))
 
-    const plan = await planOf(kind)
-    if (kind === 'publish') {
+    const plan = await planOf(action)
+    if (action === 'publish') {
       const taken = await collisions(plan)
       if (taken.length) {
         await renameTaken(taken)
-        await markUpdated((await planOf(kind)).version)
+        await markUpdated((await planOf(action)).version)
         return { result: 'stale' }
       }
     }
@@ -286,22 +304,25 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
       return { result: 'stale' }
     }
 
-    if (plan.count === 0) throw refused(kind === 'undo' ? "Il n'y a rien à annuler." : "Il n'y a rien à publier.")
+    if (plan.count === 0) throw refused(NOTHING_TO_DO[plan.kind])
 
     onEvent('progress', { label: 'Vérification des fichiers…' })
-    await verify(kind, plan)
+    await verify(action, plan)
 
     const previous = (await store.read()).publishing
     const wanted = new Map(plan.place.map((item) => [keyOf(item), item]))
     const intent = {
       id: previous?.id ?? newId(),
-      kind,
+      kind: plan.kind,
       parent: plan.parent,
       files: filesOf(plan),
       count: plan.count,
+      pageCount: plan.pageCount,
+      // Taken now: messages may follow before an interrupted publication is finished.
+      after: lastMessageId(await store.read()),
       place: plan.place,
       takeOff: plan.takeOff,
-      summary: summaryOf({ kind, titles: plan.titles }),
+      summary: summaryOf({ kind: plan.kind, titles: plan.titles }),
       progress: await abandon(previous, (key, item) => wanted.get(key)?.name === item.name),
     }
     // Files left by an earlier attempt that this one does not need, or not under that name.
@@ -313,17 +334,17 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
     }
 
     onEvent('progress', { label: 'Mise en ligne des fichiers…' })
-    const placing = await placeAll(kind, plan, { onEvent, deadline })
+    const placing = await placeAll(action, plan, { onEvent, deadline })
     if (placing.continued) return { result: 'continue' }
     if (placing.taken) {
       await renameTaken(placing.taken)
       await store.update((state) => ({ ...state, publishing: null }))
-      await markUpdated((await planOf(kind)).version)
+      await markUpdated((await planOf(action)).version)
       return { result: 'stale' }
     }
 
     onEvent('progress', { label: 'Publication…' })
-    const committed = await commitAll(kind, plan, intent)
+    const committed = await commitAll(action, plan, intent)
     if (committed.stale) {
       await store.update((state) => ({ ...state, publishing: null }))
       return { result: 'stale' }
@@ -332,10 +353,10 @@ export const makeEngine = ({ store, bucket, repository, siteFiles, uploads, now,
     return { result: 'done' }
   }
 
-  const perform = async (kind, { version, onEvent = () => {}, deadline = now().getTime() + DEADLINE_MS } = {}) => {
-    const lease = await store.lease('publish', kind === 'undo' ? BUSY_UNDO : BUSY_PUBLISH)
+  const perform = async (action, { version, onEvent = () => {}, deadline = now().getTime() + DEADLINE_MS } = {}) => {
+    const lease = await store.lease('publish', BUSY[action === 'undo' ? await undoPlan.nextKind() : action])
     try {
-      return await attempt(kind, { version, onEvent, deadline })
+      return await attempt(action, { version, onEvent, deadline })
     } catch (error) {
       if (error?.code !== 'refused') await store.update((state) => ({ ...state, publishFailed: true }))
       throw error

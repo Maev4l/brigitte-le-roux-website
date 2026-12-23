@@ -171,6 +171,14 @@ Adding a new book / publication:
 
 - The draft is a list of operations replayed on the current `main` at publish
   (`lib/draft/`); the assistant never publishes, only the page's button does.
+- The page is one conversation, with no side panel: the pending changes and the
+  publish or undo result are a block inside it. Each publication leaves a trace
+  in the state (`publications`), kept apart from the messages the model reads.
+- The draft and conversation are shared by all accounts; page settings are per
+  account (`lib/store/settings.mjs`), keyed by the session's claims, never by
+  anything the request says.
+- The page's icons are the site's own, read from `packages/website/public/` at
+  build time (`packages/editor/site-icons.js`); do not copy them.
 - Content schemas shared with the function live in
   `packages/website/src/content/rules.mjs` (zod injected, no imports). Edit
   schemas there; `src/content/config.mjs` wraps them for Astro.

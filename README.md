@@ -25,7 +25,7 @@ brigitte-leroux-website/
 │   │   │   ├── data/                  # binaries (gitignored; S3 canonical)
 │   │   │   └── favicon.{svg,ico}      # tracked
 │   │   └── scripts/                   # deploy.sh, pull-public.sh
-│   ├── editor/                        # React + Vite editing page (French, chat + panel)
+│   ├── editor/                        # React + Vite editing page (French, one conversation)
 │   ├── functions/                     # AWS Lambdas (Node.js 22, arm64)
 │   │   ├── github-gateway/            # Cognito-authenticated proxy to GitHub
 │   │   ├── media-manager/             # Issues S3 upload creds (LWA + Hono)
@@ -62,17 +62,20 @@ cms.brigitte-le-roux.com/cms/                  brigitte-le-roux.com
 ## Editing page (assistant)
 
 `https://edition.brigitte-le-roux.com/` lets the owner change the site by
-conversation, check each change as before and after in a side panel, and
-publish with one click. Owner's guide (deploying, accounts, model and daily
+conversation, check each change as before and after under the assistant's answer,
+and publish with one click. The last publication can be undone, and an undone one
+put back online. Owner's guide (deploying, accounts, model and daily
 limit, checks): `docs/editing-page-owner-guide.md`. End-user guide in French:
 `docs/guide-modifier-mon-site.md`.
 
 - **Page** — `packages/editor/`, built by `make editor-deploy` into its own
-  private S3 bucket; sign-in is its own Cognito pool (password + TOTP).
+  private S3 bucket; sign-in is its own Cognito pool (password + TOTP). Its
+  build takes the browser icons from `packages/website/public/`.
 - **Function** — `packages/functions/editor/` behind a Lambda function URL,
   on the same CloudFront distribution as the page. It runs a Bedrock Converse
   tool loop (`lib/assistant/`, rules in `instructions.md`), streams progress,
-  and keeps conversations, drafts and uploaded files in a private S3 bucket.
+  and keeps conversations, drafts, uploaded files and each account's settings
+  (what the Enter key does) in a private S3 bucket.
 - **Draft** — a list of operations (`lib/draft/`), replayed on the current
   `main` at publish time, so a change made elsewhere is never overwritten.
   Publishing commits through the existing GitHub App (`lib/github/`), which

@@ -83,3 +83,11 @@ test('files added or removed by a publication record are kept while it is younge
   await sweep({ bucket, now })
   assert.deepEqual([...bucket.objects.keys()].sort(), ['files/f5/original', 'files/f6/photo.jpg', 'publications/p2.json'])
 })
+
+test('the settings of an account are kept, however old', async () => {
+  const { bucket, now } = setup()
+  seedState(bucket, 90)
+  bucket.seed('settings/user1.json', { enter: 'send' }, ago(90))
+  await sweep({ bucket, now })
+  assert.deepEqual([...bucket.objects.keys()], ['settings/user1.json'])
+})

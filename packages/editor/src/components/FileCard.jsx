@@ -1,8 +1,11 @@
 const KINDS = { 'application/pdf': 'PDF' }
+// A file served back after its upload has the label of its format as its type, not a media
+// type, so a picture is also known by its name, as in the list of changes.
+const PICTURE_NAME = /\.(jpe?g|png|gif|webp)$/i
 
 export const describeFile = ({ name, type, size }) => {
   const extension = name.includes('.') ? name.split('.').pop().toUpperCase() : ''
-  const kind = KINDS[type] ?? (type?.startsWith('image/') ? 'Image' : extension || 'Fichier')
+  const kind = KINDS[type] ?? (type?.startsWith('image/') || PICTURE_NAME.test(name) ? 'Image' : extension || 'Fichier')
   const number = (n) => String(Math.round(n * 10) / 10).replace('.', ',')
   // The thresholds sit where the rounded figure would read 1000 in the smaller unit.
   const weight =
@@ -13,10 +16,14 @@ export const describeFile = ({ name, type, size }) => {
   return `${kind}, ${weight}`
 }
 
-export const FileCard = ({ file, onRemove, onResume }) => {
+const uploadState = ({ status, percent }) =>
+  status === 'ready' ? 'bien reçu' : percent !== undefined ? `${Math.floor(percent)}\u202f%` : null
+
+// The state of the upload only matters before sending. The server keeps the status of a
+// sent file, so a sent message has to say that it is not to be shown.
+export const FileCard = ({ file, sent = false, onRemove, onResume }) => {
   const { problem } = file
-  const state =
-    file.status === 'ready' ? 'bien reçu' : file.percent !== undefined ? `${Math.floor(file.percent)}\u202f%` : null
+  const state = sent ? null : uploadState(file)
   const detail = problem ? describeFile(file) : [describeFile(file), state].filter(Boolean).join(', ')
   return (
     <div className="file" data-file-id={file.id}>

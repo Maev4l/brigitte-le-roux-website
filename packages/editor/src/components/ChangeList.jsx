@@ -1,4 +1,5 @@
 import { PhotoChange } from './PhotoChange.jsx'
+import { Picture } from './Picture.jsx'
 
 const places = (n) => `${n} ${n > 1 ? 'endroits' : 'endroit'}`
 
@@ -16,6 +17,7 @@ const Change = ({ change, page }) => (
     ) : (
       <p>{change.segments.map((part, i) => <Segment key={i} part={part} />)}</p>
     )}
+    {change.picture && <Picture url={change.picture.url} alt={change.picture.name} />}
   </>
 )
 
@@ -23,11 +25,13 @@ export const ChangeList = ({ pages }) =>
   pages.map((page) => (
     <section className="page" key={page.id}>
       <h3>{page.title}</h3>
-      {page.locales.map((loc) => (
-        <div className="chg" key={loc.locale ?? 'none'}>
-          {loc.label && <p className="lang">{`${loc.label}, ${places(loc.count)}`}</p>}
-          {loc.changes.map((change) => <Change key={change.id} change={change} page={page.title} />)}
-        </div>
-      ))}
+      <div className="langs">
+        {page.locales.map((loc) => (
+          <div className="chg" key={loc.locale ?? 'none'}>
+            {loc.label && <p className="lang">{`${loc.label}, ${places(loc.count)}`}</p>}
+            {loc.changes.map((change) => <Change key={change.id} change={change} page={page.title} />)}
+          </div>
+        ))}
+      </div>
     </section>
   ))

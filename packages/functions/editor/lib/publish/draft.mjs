@@ -1,8 +1,8 @@
 import { replay } from '../draft/replay.mjs'
 import { sourceOf } from '../draft/operations.mjs'
-import { typeOf } from '../files/types.mjs'
+import { isPicture, typeOf } from '../files/types.mjs'
 import { describeChanges } from '../panel/changes.mjs'
-import { dataNamesIn, versionOf } from './shared.mjs'
+import { dataNamesIn, privatePhotoUrls, versionOf } from './shared.mjs'
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -19,6 +19,9 @@ export const renameLinks = (value, from, to) => {
   return value
 }
 
+// Above this, the list of changes would wait for a long download.
+const PREVIEW_LIMIT = 10 * 1024 * 1024
+
 const lost = (failed) =>
   `Ces changements ne s'appliquent plus au site tel qu'il est maintenant et ont été retirés : ${failed
     .map(({ operation }) => operation.summary)
@@ -34,6 +37,12 @@ export const makeDraft = ({ store, repository, siteFiles, uploads, newId, siteOr
       return { ...state, operations: kept, messages: [...state.messages, message] }
     })
   }
+
+  // Kept apart from the files to place, which are stored: a signed link does not last.
+  const withPreview = async (item) =>
+    item.ready && item.variant === 'original' && isPicture(item.name) && item.size <= PREVIEW_LIMIT
+      ? { ...item, pictureUrl: await uploads.viewLink(item.fileId, item.variant) }
+      : item
 
   const currentDraft = async () => {
     const head = await repository.head()
@@ -68,10 +77,9 @@ export const makeDraft = ({ store, repository, siteFiles, uploads, newId, siteOr
       })
 
     const before = new Map([...files.keys()].map((path) => [path, sourceOf(snapshot.files.get(path))]))
-    // The new photo is not on the site yet: the panel shows the private copy.
-    const photo = place.find(({ variant }) => variant === 'photo.jpg')
-    const photoUrls = photo ? { after: await uploads.viewLink(photo.fileId, photo.variant) } : {}
-    const changes = describeChanges({ before, after: files, addedFiles: place, photoUrls, siteOrigin })
+    const photoUrls = await privatePhotoUrls(place, uploads)
+    const addedFiles = await Promise.all(place.map(withPreview))
+    const changes = describeChanges({ before, after: files, addedFiles, photoUrls, siteOrigin })
     return {
       head,
       snapshot,

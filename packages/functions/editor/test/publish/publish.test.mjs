@@ -341,7 +341,7 @@ test('view gives the state of the contract', async () => {
   const t = setup()
   await t.addOperations(replace('a', 'Bureau 12'))
   const view = await t.publisher.view()
-  assert.deepEqual(Object.keys(view).sort(), ['attachments', 'busy', 'limitReached', 'messages', 'panel', 'version'])
+  assert.deepEqual(Object.keys(view).sort(), ['attachments', 'busy', 'limitReached', 'messages', 'panel', 'publications', 'version'])
   assert.equal(view.panel.kind, 'draft')
   assert.equal(view.panel.count, 1)
   assert.equal(view.panel.pages[0].id, 'home')
@@ -519,6 +519,20 @@ test('view finishes an interrupted publication under the publish lease', async (
   assert.equal((await t.store.read()).busy, null)
 })
 
+test('finishing an interrupted undo or restore is named after what it is', async () => {
+  for (const [kind, label] of [['publish', 'Mise en ligne en cours…'], ['undo', 'Annulation en cours…'], ['restore', 'Rétablissement en cours…']]) {
+    const t = setup()
+    await t.store.update((state) => ({ ...state, publishing: { id: 'gone', kind, place: [], progress: {} } }))
+    let shown
+    t.repository.findPublication = async () => {
+      shown = (await t.store.read()).busy?.label
+      return null
+    }
+    await t.publisher.view()
+    assert.equal(shown, label)
+  }
+})
+
 test('the panel shows the new photo through a link to its private copy', async () => {
   const t = setup()
   await t.store.update((state) => ({
@@ -546,4 +560,36 @@ test('a copy completed before a crash is ours: it is kept under its name, not re
   assert.equal(t.siteFiles.files.has('rapport-2.pdf'), false)
   assert.equal(t.octokit.commits.length, 2)
   assert.equal(state.attachments.length, 0)
+})
+
+const fileChangesOf = async (name, options) => {
+  const t = setup()
+  await t.addOperations(linkTo('a', name))
+  await t.attach({ name, ...options })
+  const { changes } = await t.publisher.currentDraft()
+  return changes.pages.find(({ id }) => id === 'files').locales[0].changes
+}
+
+test('an added picture of up to 10 MB has a preview from its private copy', async () => {
+  const limit = 10 * 1024 * 1024
+  const [small] = await fileChangesOf('nuage.png', { size: limit })
+  assert.equal(small.picture.url, 'https://private/files/f1/original?signed')
+  const [heavy] = await fileChangesOf('nuage.png', { size: limit + 1 })
+  assert.ok(!('picture' in heavy))
+})
+
+test('a file that is no picture, or a picture not arrived yet, has no preview', async () => {
+  const [pdf] = await fileChangesOf('rapport.pdf')
+  assert.ok(!('picture' in pdf))
+  const [awaited] = await fileChangesOf('nuage.png', { status: 'sending' })
+  assert.ok(!('picture' in awaited))
+})
+
+test('the address of a preview is not kept in the record of the publication', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'nuage.png'))
+  await t.attach({ name: 'nuage.png', bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })
+  await t.publishNow()
+  const [added] = (await t.bucket.getJson('publication.json')).value.added
+  assert.ok(!('pictureUrl' in added))
 })

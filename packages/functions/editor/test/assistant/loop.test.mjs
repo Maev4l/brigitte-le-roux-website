@@ -128,6 +128,26 @@ test('show_undo only opens the preview', async () => {
   assert.equal(await t.source(HOME), before);
 });
 
+// A new conversation carries no publication notes: the result of the action is then all the model knows.
+test('show_undo tells the model that it shows a restore, even on the first message of a conversation', async () => {
+  const t = setupAssistant([use('show_undo'), say('Voici ce qui serait remis en ligne.')]);
+  await t.addOperations(replace('o1', 'Bureau 999-Z'));
+  await t.publishNow();
+  const { version } = await t.publisher.previewUndo();
+  assert.equal((await t.publisher.undo({ version })).result, 'done');
+  assert.deepEqual((await t.store.read()).modelMessages, []);
+  await t.ask('Annule la dernière publication');
+  assert.match(lastResult(t.model).data.note, /already undone.*put back online/);
+});
+
+test('show_undo of a publication that is online does not speak of a restore', async () => {
+  const t = setupAssistant([use('show_undo'), say('Voici ce qui changerait.')]);
+  await t.addOperations(replace('o1', 'Bureau 999-Z'));
+  await t.publishNow();
+  await t.ask('Annule');
+  assert.doesNotMatch(lastResult(t.model).data.note, /already undone|put back online/);
+});
+
 test('show_undo with a draft is refused with its reason', async () => {
   const t = setupAssistant([use('show_undo'), say('ok')]);
   await t.addOperations(replace('o1', 'Bureau 999-Z'));
@@ -250,6 +270,25 @@ test('tells the model about every publication and undo since the last message, i
   const text = textOf(t.model.calls[1].messages.at(-1));
   assert.match(text, /published 1 change\(s\)\.\nSince the last message, the user undid the last publication\./);
   assert.match(text, /as it was before that publication/);
+});
+
+test('tells the model that an undone publication was put back online', async () => {
+  const t = setupAssistant([say('Un.'), say('Deux.'), say('Trois.')]);
+  await t.ask('Premier');
+  await t.addOperations(replace('o1', 'Bureau 999-Z'));
+  await t.publishNow();
+  const undo = async () => {
+    const { version } = await t.publisher.previewUndo();
+    assert.equal((await t.publisher.undo({ version })).result, 'done');
+  };
+  await undo();
+  await t.ask('Second');
+  await undo();
+  await t.ask('Troisième');
+  const text = textOf(t.model.calls[2].messages.at(-1));
+  assert.match(text, /the user put the undone publication back online/);
+  assert.match(text, /They are on the site now\./);
+  assert.doesNotMatch(text, /undid/);
 });
 
 test('logs hold action names, outcomes, durations and token counts, never text', async () => {

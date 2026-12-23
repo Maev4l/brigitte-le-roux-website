@@ -1,9 +1,20 @@
 import { emptyState } from './home.js'
 
-const say = (id, from, text, extra = {}) => ({ id, from, text, files: [], failed: false, ...extra })
+export const say = (id, from, text, extra = {}) => ({ id, from, text, files: [], failed: false, ...extra })
 const pdf = { id: 'f1', name: 'article-poetics.pdf', type: 'application/pdf', size: 2_400_000, status: 'ready' }
 const office = say('1', 'user', "Mon bureau a changé, c'est maintenant le 812-B.")
 const withMessages = (messages, more = {}) => ({ ...emptyState, messages, ...more })
+
+// Seven lines: more than the message box shows at once.
+const longText = [
+  'Voici le nouveau texte de la page Recherches :',
+  '',
+  "Mes travaux portent sur l'analyse géométrique des données.",
+  "Ils concernent d'abord l'analyse des correspondances multiples.",
+  "Ils concernent aussi l'inférence combinatoire.",
+  "Enfin, ils s'appliquent aux enquêtes en sciences sociales.",
+  'Merci de garder le dernier paragraphe tel quel.',
+].join('\n')
 
 const longThread = Array.from({ length: 6 }, (_, i) => [
   say(`u${i}`, 'user', `Question numéro ${i + 1} sur la page des publications.`),
@@ -34,6 +45,17 @@ export default [
   },
   { id: 'longue', label: 'Conversation longue', props: { state: withMessages(longThread), progress: null, text: '' } },
   {
+    id: 'message-long',
+    label: 'Message de sept lignes',
+    props: {
+      state: withMessages([office, say('2', 'assistant', "C'est noté. Quel texte voulez-vous mettre à la place ?")], {
+        attachments: [{ id: 'f2', name: 'CognitiveTests.xls', type: 'application/vnd.ms-excel', size: 340_000, status: 'ready' }],
+      }),
+      progress: null,
+      text: longText,
+    },
+  },
+  {
     id: 'fichier-envoi',
     label: 'Fichier en cours d\'envoi',
     props: {
@@ -42,6 +64,19 @@ export default [
       }),
       progress: null,
       text: 'Voici mon article.',
+    },
+  },
+  {
+    id: 'fichiers-nombreux',
+    label: 'Douze fichiers joints',
+    props: {
+      state: withMessages([office, say('2', 'assistant', "C'est noté. Quels fichiers voulez-vous ajouter ?")], {
+        attachments: Array.from({ length: 12 }, (_, i) => ({
+          ...pdf, id: `n${i}`, name: `article-${i + 1}.pdf`, status: i === 11 ? 'uploading' : 'ready', ...(i === 11 && { percent: 42 }),
+        })),
+      }),
+      progress: null,
+      text: 'Voici mes articles.',
     },
   },
   {

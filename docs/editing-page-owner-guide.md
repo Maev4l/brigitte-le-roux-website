@@ -69,7 +69,8 @@ code.
 
 There is one account per person: the owner's own, for testing, and the user's, set up at the
 handover with the app on the user's phone. The draft and the conversation belong to the site,
-not to an account.
+not to an account. Only the page's settings ("Réglages", what the Enter key does) are kept per
+account.
 
 ## Looking after accounts
 
@@ -81,8 +82,9 @@ POOL_ID=$(terraform -chdir=packages/infrastructure output -raw editor_user_pool_
 
 - **Forgotten password:** set a new permanent password, with the second command above. The
   phone stays linked.
-- **Lost or replaced phone:** delete the account and create it again. Nothing is lost, because
-  the draft belongs to the site.
+- **Lost or replaced phone:** delete the account and create it again. The draft and the
+  conversation are kept, because they belong to the site; only the account's settings go back
+  to their default.
 
   ```bash
   aws cognito-idp admin-delete-user --region eu-central-1 --user-pool-id "$POOL_ID" --username <address>
@@ -160,7 +162,7 @@ First make sure that no page still links to it.
 
    It must be refused (the client allows only SRP and refresh), and a session started with SRP
    must end in a code challenge, never in tokens.
-3. **One real change, published and undone.** Ask for a small change, check the panel, click
+3. **One real change, published and undone.** Ask for a small change, check it under the answer, click
    "Publier", wait until the page says the site is updated, look at the public page, then
    click "Annuler cette publication" and check that it is back.
 4. **Progress keeps arriving for more than a minute.** Send a request that takes the assistant

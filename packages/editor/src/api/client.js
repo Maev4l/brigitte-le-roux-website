@@ -36,6 +36,9 @@ async function* events(body) {
   }
 }
 
+// The settings window stays open while it saves: a connection that hangs must not hold it for ever.
+const SAVE_MS = 20_000
+
 export const makeApi = ({ auth, fetch: doFetch = (...a) => globalThis.fetch(...a), base = '' }) => {
   const request = async (method, path, body, signal) => {
     const headers = { 'x-session': auth.token() ?? '' }
@@ -58,8 +61,8 @@ export const makeApi = ({ auth, fetch: doFetch = (...a) => globalThis.fetch(...a
     throw fail(response.status === 401 ? 'session' : (body.code ?? 'unknown'), body.reason ? { reason: body.reason } : {})
   }
 
-  const json = async (method, path, body) => {
-    const response = await request(method, path, body)
+  const json = async (method, path, body, signal) => {
+    const response = await request(method, path, body, signal)
     if (!response.ok) await refuse(response)
     return response.json()
   }
@@ -108,5 +111,7 @@ export const makeApi = ({ auth, fetch: doFetch = (...a) => globalThis.fetch(...a
     completeFile: (id) => json('POST', `/api/files/${encodeURIComponent(id)}/complete`, {}),
     deleteFile: (id) => json('DELETE', `/api/files/${encodeURIComponent(id)}`),
     deployment: () => json('GET', '/api/deployment'),
+    settings: () => json('GET', '/api/settings'),
+    saveSettings: ({ enter }) => json('POST', '/api/settings', { enter }, AbortSignal.timeout(SAVE_MS)),
   }
 }

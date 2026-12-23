@@ -32,6 +32,16 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+// One reading of a style sheet for every test. Comments go first: they may hold braces or commas.
+const rulesIn = (css) =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+){([^{}]*)}/g)]
+    .map((m) => ({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] }))
+const rulesOf = (file) => rulesIn(readFileSync(join(here, file), 'utf8'))
+// Everything the sheet declares for exactly this selector, over all its rules.
+const declaredIn = (css, selector) =>
+  rulesIn(css).filter((r) => r.selectors.includes(selector)).map((r) => r.body).join(';')
+const declared = (file, selector) => declaredIn(readFileSync(join(here, file), 'utf8'), selector)
+
 test('the colours are those of the public site', () => {
   const site = variables(siteTheme)
   const editor = variables(editorTheme)
@@ -96,15 +106,10 @@ test('the page loads the public site fonts and has a mobile layout below 900px',
 
 test('a long link or file name wraps instead of scrolling sideways', () => {
   const layout = ['layout.css', 'conversation.css'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
-  const rule = (selector) =>
-    [...layout.matchAll(/([^{}]+){([^}]*)}/g)]
-      .filter((m) => m[1].split(',').some((s) => s.trim() === selector))
-      .map((m) => m[2])
-      .join(';')
   for (const selector of ['.said', '.turn p', '.file > span']) {
-    expect(rule(selector), selector).toMatch(/overflow-wrap\s*:\s*anywhere/)
+    expect(declaredIn(layout, selector), selector).toMatch(/overflow-wrap\s*:\s*anywhere/)
   }
-  expect(rule('.file > span'), '.file > span').toMatch(/min-width\s*:\s*0/)
+  expect(declaredIn(layout, '.file > span'), '.file > span').toMatch(/min-width\s*:\s*0/)
 })
 
 test('the sign-in styles are in their own file, and a long key wraps', () => {
@@ -115,14 +120,80 @@ test('the sign-in styles are in their own file, and a long key wraps', () => {
 })
 
 test('changes do not rely on colour alone and use the public site font', () => {
-  const panel = readFileSync(join(here, 'panel.css'), 'utf8')
-  const rule = (sel) => panel.match(new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')}\\s*{([^}]*)}`))[1]
+  const block = readFileSync(join(here, 'block.css'), 'utf8')
+  const rule = (sel) => block.match(new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')}\\s*{([^}]*)}`))[1]
   expect(rule('ins')).toMatch(/border-bottom|text-decoration:\s*underline/)
   expect(rule('.chg p')).toContain('var(--font-display)')
 })
 
-test('on narrow screens the panel foot stays in view', () => {
+test('nothing sticks over the conversation, and the block has no scroll of its own', () => {
+  for (const file of cssFiles(here)) {
+    expect(readFileSync(file, 'utf8'), file).not.toMatch(/position\s*:\s*(sticky|fixed)/)
+  }
+  expect(readFileSync(join(here, 'block.css'), 'utf8')).not.toMatch(/overflow(-[xy])?\s*:\s*(auto|scroll)/)
+})
+
+test('the languages of a page are side by side only when there is room', () => {
+  const block = readFileSync(join(here, 'block.css'), 'utf8')
+  expect(block).toMatch(/\.langs\s*{[^}]*grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(380px, 100%\), 1fr\)\)/)
+})
+
+test('notices and the sentences of the block stop at 75 characters', () => {
+  expect(declared('conversation.css', '.notice')).toMatch(/max-width:\s*75ch/)
+  expect(declared('block.css', '.block p')).toMatch(/max-width:\s*75ch/)
+  // A rule for a notice directly in the list matches nothing: the list holds only its column.
+  expect(declared('conversation.css', '.log > .notice')).toBe('')
+})
+
+test('the label of a turn sits close to it, and a block under its label keeps its space', () => {
+  // ".turn p" would win over a plain ".who".
+  expect(declared('layout.css', '.turn > .who')).toMatch(/margin:\s*0 0 4px/)
+  expect(declared('block.css', '.changes > .who + .block')).toMatch(/margin-top:\s*18px/)
+})
+
+// The hidden words of the changes are absolutely placed: without a positioned scroll area they
+// escape it and make the whole page as tall as the conversation.
+test('the scroll area holds what is absolutely placed inside it', () => {
   const layout = readFileSync(join(here, 'layout.css'), 'utf8')
-  const narrow = layout.slice(layout.indexOf('@media (max-width: 899px)'))
-  expect(narrow).toMatch(/\.panel \.foot\s*{[^}]*position:\s*sticky/)
+  expect(layout).toMatch(/^\.log\s*{[^}]*position\s*:\s*relative/m)
+})
+
+// Where scroll bars take space, only the same gutter on both keeps their edges on one line.
+test('the message box under a conversation keeps the same gutter as the scroll area, on wide screens only', () => {
+  const layout = readFileSync(join(here, 'layout.css'), 'utf8')
+  const [wide, narrow] = layout.split(/@media \(max-width:\s*899px\)\s*{/)
+  const under = '.talk:not(.home) .compose'
+  const gutter = /scrollbar-gutter:\s*stable both-edges/
+  expect(declaredIn(wide, '.log')).toMatch(gutter)
+  expect(declaredIn(wide, under)).toMatch(gutter)
+  // A gutter only exists on a box that is not "overflow: visible".
+  expect(declaredIn(wide, under)).toMatch(/overflow:\s*hidden/)
+  // That also lets a flex item shrink below its content, which would cut the buttons.
+  expect(declaredIn(wide, under)).toMatch(/flex-shrink:\s*0/)
+  expect(declaredIn(wide, '.compose')).not.toMatch(gutter)
+  expect(declaredIn(narrow, under)).toMatch(/overflow:\s*visible/)
+})
+
+test('the message box is always the same height, scrolls inside and cannot be resized', () => {
+  const box = declared('layout.css', '.compose textarea')
+  expect(box).toMatch(/(^|[;\s])height:\s*116px/)
+  expect(box).toMatch(/resize:\s*none/)
+  expect(box).toMatch(/overflow:\s*auto/)
+  // Neither the home screen nor a narrow window may let it take another height.
+  for (const rule of rulesOf('layout.css').filter((r) => r.selectors.some((s) => s.endsWith('textarea')))) {
+    expect(rule.body, rule.selectors.join()).not.toMatch(/(min|max)-height/)
+  }
+})
+
+test('the two buttons are stacked beside the box, and in a row under it at home and on a narrow window', () => {
+  const [wide, narrow] = readFileSync(join(here, 'layout.css'), 'utf8').split(/@media \(max-width:\s*899px\)\s*{/)
+  expect(declaredIn(wide, '.compose > div')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/)
+  expect(declaredIn(wide, '.compose > div')).toMatch(/column-gap:\s*12px/)
+  expect(declaredIn(wide, '.side')).toMatch(/flex-direction:\s*column/)
+  expect(declaredIn(wide, '.side')).toMatch(/gap:\s*8px/)
+  for (const [css, scope] of [[wide, '.home '], [narrow, '']]) {
+    expect(declaredIn(css, `${scope}.side`), `${scope}.side`).toMatch(/flex-direction:\s*row/)
+    expect(declaredIn(css, `${scope}.side`), `${scope}.side`).toMatch(/grid-column:\s*1 \/ -1/)
+    expect(declaredIn(css, `${scope}.compose textarea`), `${scope}textarea`).toMatch(/grid-column:\s*1 \/ -1/)
+  }
 })

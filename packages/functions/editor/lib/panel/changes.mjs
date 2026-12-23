@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diffArrays } from 'diff';
 import { LISTS } from '../content/lists.mjs';
+import { isPicture, typeOf } from '../files/types.mjs';
 import { parsePage, textFields } from '../content/page.mjs';
 import { SHARED_KEYS } from '../content/shared.mjs';
 import {
@@ -221,10 +222,30 @@ const sharedChanges = (path, oldSource, newSource) => {
   return byLocale;
 };
 
+// The same figures as the file card of the message box, which sits right above the list:
+// another rounding would make one file look like two. The narrow no-break space keeps a
+// figure and its unit on one line.
 const formatSize = (size) => {
-  if (size < 1024) return `${size} octets`;
-  if (size < 1024 * 1024) return `${Math.round(size / 1024)} Ko`;
-  return `${(size / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`;
+  const number = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+  // The thresholds sit where the rounded figure would read 1000 in the smaller unit.
+  if (size >= 999.95e6) return `${number(size / 1e9)}\u202fGo`;
+  if (size >= 999.5e3) return `${number(size / 1e6)}\u202fMo`;
+  if (size >= 1e3) return `${Math.round(size / 1e3)}\u202fKo`;
+  return `${size}\u202fo`;
+};
+
+// A picture is called the same as in the message box, whatever its format.
+const describedFile = ({ name, size }) =>
+  `${name} (${isPicture(name) ? 'Image' : typeOf(name)?.label ?? 'Fichier'}, ${formatSize(size)})`;
+
+const nameIn = (address) => {
+  const last = String(address ?? '').split('/').at(-1);
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    // An address written by hand may hold a lone percent sign.
+    return last;
+  }
 };
 
 const ORDER = (id) => (id === 'home' ? 0 : id === 'shared' ? 2 : id === 'files' ? 3 : 1);
@@ -248,6 +269,12 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
     entry.count = entry.changes.length;
   };
 
+  // Said instead of a photo that cannot be loaded.
+  const photoText = (name) => {
+    const item = [...addedFiles, ...removedFiles].find((file) => file.name === name);
+    return item ? describedFile(item) : name;
+  };
+  const shownPhotos = new Set();
   let photoDone = false;
   for (const [path, now] of [...after].sort(([a], [b]) => a.localeCompare(b))) {
     const old = before.get(path);
@@ -260,11 +287,16 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
       if (found.photo && !photoDone) {
         photoDone = true;
         const urls = { before: photoUrls.before ?? onSite(found.photo.before), after: photoUrls.after ?? onSite(found.photo.after) };
+        const names = { before: nameIn(found.photo.before), after: nameIn(found.photo.after) };
+        shownPhotos.add(names.before).add(names.after);
         add(found.id, null, [{
           kind: 'photo',
           label: 'Photo',
           segments: [],
-          photo: { before: { url: urls.before, label: 'Photo actuelle' }, after: { url: urls.after, label: 'Nouvelle photo' } },
+          photo: {
+            before: { url: urls.before, label: 'Photo actuelle', file: photoText(names.before) },
+            after: { url: urls.after, label: 'Nouvelle photo', file: photoText(names.after) },
+          },
         }], path, found.title);
       }
       if (changes.length === 0 && !found.photo) changes = [formattingOnly('Mise en forme du texte')];
@@ -276,9 +308,14 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
     }
   }
 
+  // The home page photo is already shown as a picture: listing its file too would count it twice.
+  const listed = (files) => files.filter(({ name, variant }) => variant !== 'photo.jpg' || !shownPhotos.has(name));
   add('files', null, [
-    ...addedFiles.map(({ name, size }) => change('file', 'Nouveau fichier', [{ op: 'ins', text: `${name} (${formatSize(size)})` }])),
-    ...removedFiles.map(({ name, size }) => change('file', 'Fichier retiré', [{ op: 'del', text: `${name} (${formatSize(size)})` }])),
+    ...listed(addedFiles).map((file) => ({
+      ...change('file', 'Nouveau fichier', [{ op: 'ins', text: describedFile(file) }]),
+      ...(file.pictureUrl && { picture: { url: file.pictureUrl, name: file.name } }),
+    })),
+    ...listed(removedFiles).map((file) => change('file', 'Fichier retiré', [{ op: 'del', text: describedFile(file) }])),
   ], 'files');
 
   const list = [...pages.values()]

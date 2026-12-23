@@ -1,6 +1,7 @@
 export const emptyState = {
   version: 'dev',
   messages: [],
+  publications: [],
   attachments: [],
   busy: null,
   panel: null,

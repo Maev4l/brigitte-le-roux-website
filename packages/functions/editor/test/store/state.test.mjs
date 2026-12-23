@@ -26,7 +26,7 @@ test('read returns an empty state when nothing is stored, without writing', asyn
     { ...state, updatedAt: undefined },
     {
       messages: [], modelMessages: [], attachments: [], operations: [],
-      busy: null, placed: [], publishing: null, undoPreview: false, showPublished: false, updatedAt: undefined,
+      busy: null, placed: [], publishing: null, publications: [], undoPreview: false, showPublished: false, updatedAt: undefined,
     },
   )
   assert.equal(bucket.objects.size, 0)

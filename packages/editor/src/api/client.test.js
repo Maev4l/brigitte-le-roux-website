@@ -133,11 +133,24 @@ test('a stream given a signal passes it to fetch and throws aborted when it is a
   })
   const api = makeApi({ auth, fetch })
   const done = api.sendMessage({ text: 'a' }, () => {}, { signal: controller.signal }).catch((e) => e)
-  await new Promise((r) => setTimeout(r, 0))
+  // The client hashes the body before it calls fetch, which takes an unknown time: aborting before
+  // the call would leave this stream with no listener, so it would never end.
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
   controller.abort()
   expect((await done).code).toBe('aborted')
   const early = new AbortController()
   early.abort()
   const refused = vi.fn(async () => { throw new DOMException('x', 'AbortError') })
   await expect(makeApi({ auth, fetch: refused }).publish({}, () => {}, { signal: early.signal })).rejects.toMatchObject({ code: 'aborted' })
+})
+
+test('the settings are read and saved on their own route', async () => {
+  const fetch = vi.fn(async () => json({ enter: 'send' }))
+  const api = makeApi({ auth, fetch })
+  expect(await api.settings()).toEqual({ enter: 'send' })
+  expect(await api.saveSettings({ enter: 'send' })).toEqual({ enter: 'send' })
+  expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+    ['/api/settings', 'GET', undefined],
+    ['/api/settings', 'POST', '{"enter":"send"}'],
+  ])
 })

@@ -5,6 +5,8 @@ export const SESSION_ENDED = 'Votre session est terminée. Reconnectez-vous pour
 const BUSY = 'Le site est déjà en cours de modification dans une autre fenêtre. Attendez un instant, puis actualisez la page.'
 const OFFLINE = 'La connexion à Internet semble coupée. Vérifiez-la et réessayez.'
 const GENERAL = 'Une erreur est survenue. Réessayez dans un instant.'
+export const NOT_SAVED = "Votre choix n'a pas pu être enregistré. Réessayez dans un instant."
+export const DEFAULT_SETTINGS = { enter: 'newline' }
 const STATE_HOLDS = ['stale', 'limit', 'model', 'publish', 'too-long']
 const messageFor = (error) => {
   if (error?.code === 'network') return OFFLINE
@@ -25,11 +27,16 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
   const [placing, setPlacing] = useState(null)
   const [pending, setPending] = useState(null)
   const [problem, setProblem] = useState(null)
-  // What went wrong with a publication, an undo or a discard is shown in the panel, where she clicked.
+  // What went wrong with a publication, an undo or a discard is shown with the changes, where the user clicked.
   const [panelProblem, setPanelProblem] = useState(null)
   const [runningKind, setRunningKind] = useState(null)
   const [deployment, setDeployment] = useState(null)
   const [uploads, setUploads] = useState([])
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  // Changes when a session ends: an answer about the settings of one account must never reach the next.
+  const account = useRef(0)
+  // Set by a save: the reading started with the session would bring back the former value.
+  const chosen = useRef(false)
   const running = useRef(false)
   const attempt = useRef(null)
   const controller = useRef(null)
@@ -75,13 +82,47 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
   )
   const guarded = useMemo(() => guardedWith(setProblem), [guardedWith])
   const panelGuarded = useMemo(() => guardedWith(setPanelProblem), [guardedWith])
-  // Resolves to whether the call succeeded, so that the panel knows where to put the focus.
+  // Resolves to whether the call succeeded, so that the block of changes knows where to put the focus.
   const panelCall = (call) => call().then((next) => { show(next); return true }, (error) => { panelGuarded(error); return false })
 
   const load = useCallback(() => api.state({ open: true }).then(show, guarded), [api, show, guarded])
   useEffect(() => {
     if (session === 'signed-in') load()
   }, [session, load])
+
+  useEffect(() => {
+    if (session !== 'signed-in') return
+    const mine = account.current
+    chosen.current = false
+    // Settings that cannot be read are not worth a message: the page works with the default.
+    api.settings().then((next) => {
+      if (mine === account.current && !chosen.current) setSettings(next)
+    }, () => {})
+    return () => {
+      account.current += 1
+      setSettings(DEFAULT_SETTINGS)
+    }
+  }, [api, session])
+
+  // Resolves to null once saved, otherwise to the sentence to show next to the choice.
+  const saveSettings = async (next) => {
+    const mine = account.current
+    try {
+      const saved = await api.saveSettings(next)
+      if (mine === account.current) {
+        chosen.current = true
+        setSettings(saved)
+      }
+      return null
+    } catch (error) {
+      if (mine !== account.current) return null
+      if (error?.code === 'session') {
+        expire()
+        return null
+      }
+      return error?.code === 'network' ? OFFLINE : NOT_SAVED
+    }
+  }
 
   const busy = Boolean(served?.busy)
   // The work goes on in the function when the stream is cut or the page was closed: the answer is fetched.
@@ -153,12 +194,19 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
         setServed((s) => ({ ...s, busy: s.busy ?? { kind, label: '' } }))
         return true
       }
-      setPending(null)
       if (error?.streamed && kind === 'answer') {
         // The message is stored and marked failed: the conversation shows it with its retry button.
-        await api.state().then(show, guarded)
+        // Until then the pending one stays: a request that left and came back would look like a new one,
+        // and the conversation would jump to its end.
+        const settle = (then) => (result) => {
+          then(result)
+          // After a sign-out, what is pending belongs to the next session.
+          if (!mine.signal.aborted) setPending(null)
+        }
+        await api.state().then(settle(show), settle(guarded))
         return true
       }
+      setPending(null)
       if (STATE_HOLDS.includes(error?.code)) await api.state().then(show, kind === 'publish' ? panelGuarded : guarded)
       else say(messageFor(error))
       return false
@@ -272,6 +320,7 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
     attach,
     removeFile,
     resumeFile,
+    saveSettings,
   }
 
   const state = useMemo(() => {
@@ -288,6 +337,7 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
     session,
     notice,
     state,
+    settings,
     progress,
     placing,
     deployment,

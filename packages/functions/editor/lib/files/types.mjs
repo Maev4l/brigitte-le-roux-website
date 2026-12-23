@@ -23,6 +23,11 @@ export const typeOf = (name) => {
   return found ? { ...found } : null
 }
 
+const PICTURES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+
+// What a browser can show by itself, and so what gets a preview.
+export const isPicture = (name) => PICTURES.has(typeOf(name)?.contentType)
+
 const MARKUP = /^<[a-z!?]/
 
 const decode = (bytes) => {

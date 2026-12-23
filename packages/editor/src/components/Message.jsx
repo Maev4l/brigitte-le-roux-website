@@ -8,7 +8,7 @@ export const Message = ({ message, onRetry }) => {
       <div className={mine ? 'turn me' : 'turn'}>
         <p className="who">{mine ? 'Vous' : 'Assistant'}</p>
         {mine ? <div className="said">{message.text}</div> : <Formatted text={message.text} />}
-        {message.files.map((f) => <FileCard key={f.id} file={f} />)}
+        {message.files.map((f) => <FileCard key={f.id} file={f} sent />)}
       </div>
       {message.failed && (
         <div className="turn">

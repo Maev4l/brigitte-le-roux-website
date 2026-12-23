@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { test, expect, vi, beforeEach } from 'vitest'
+import { test, expect, vi, afterEach } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Conversation } from './Conversation.jsx'
@@ -35,89 +35,259 @@ const geometry = (el, { scrollHeight, clientHeight, scrollTop }) => {
 const log = (container) => container.querySelector('.log')
 const two = { ...base, messages: [msg('1', 'user', 'a'), msg('2', 'assistant', 'b')] }
 const three = (from) => ({ ...two, messages: [...two.messages, msg('3', from, 'c')] })
+const page = (g) => geometry(document.documentElement, g)
+const conversation = (state, props = {}) => <Conversation state={state} progress={null} working={null} onRetry={noop} {...props} />
 
-const tail = (container) => container.querySelector('.log').lastElementChild
-const scrolled = vi.fn()
-beforeEach(() => {
-  scrolled.mockClear()
-  Element.prototype.scrollIntoView = function () {
-    scrolled(this)
+const layout = ['scrollHeight', 'clientHeight', 'scrollTop']
+const own = Object.fromEntries(layout.map((name) => [name, Object.getOwnPropertyDescriptor(Element.prototype, name)]))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  for (const name of layout) {
+    delete document.documentElement[name]
+    if (own[name]) Object.defineProperty(Element.prototype, name, own[name])
+    else delete Element.prototype[name]
   }
 })
-const page = (g) => geometry(document.documentElement, g)
 
-test('a new message scrolls the last turn into view when the user is near the end', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
-  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 500 })
-  rerender(<Conversation state={three('assistant')} progress={null} onRetry={noop} />)
-  expect(scrolled).toHaveBeenLastCalledWith(tail(container))
+test('the page opens at the end of the conversation', () => {
+  const tops = new WeakMap()
+  Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 1000 })
+  Object.defineProperty(Element.prototype, 'clientHeight', { configurable: true, get: () => 400 })
+  Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get() { return tops.get(this) ?? 0 }, set(v) { tops.set(this, v) } })
+  const { container } = render(conversation(two))
+  expect(log(container).scrollTop).toBe(1000)
 })
 
-test('a reply does not move a user who scrolled up by more than 200px', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
-  scrolled.mockClear()
+test('an answer goes to the end when the end was in view', () => {
+  const { container, rerender } = render(conversation(two))
+  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 560 })
+  rerender(conversation(three('assistant')))
+  expect(log(container).scrollTop).toBe(1000)
+})
+
+test('an answer does not move someone who scrolled up', () => {
+  const { container, rerender } = render(conversation(two))
   geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 })
-  rerender(<Conversation state={three('assistant')} progress={null} onRetry={noop} />)
-  expect(scrolled).not.toHaveBeenCalled()
+  rerender(conversation(three('assistant')))
+  expect(log(container).scrollTop).toBe(100)
+  rerender(conversation(three('assistant'), { progress: 'Je lis la page…' }))
+  expect(log(container).scrollTop).toBe(100)
 })
 
-test('their own message always scrolls to the end', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
+const draft = { kind: 'draft', count: 1, pageCount: 1, pages: [], error: null, notice: null, publication: null }
+const done = { id: 'p1', kind: 'publish', count: 1, pageCount: 1, at: 'now', after: '2' }
+
+test.each([
+  ['their own message', two, three('user'), {}],
+  ['a publication starting', { ...two, panel: draft }, { ...two, panel: draft }, { working: 'publish' }],
+  ['a publication', { ...two, panel: draft }, { ...two, publications: [done], panel: null }, {}],
+  ['an undo to confirm', two, { ...two, panel: { ...draft, kind: 'undo' } }, {}],
+])('%s goes to the end from anywhere', (_, first, then, props) => {
+  const block = () => <section />
+  const { container, rerender } = render(conversation(first, { block }))
   geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 })
-  rerender(<Conversation state={three('user')} progress={null} onRetry={noop} />)
-  expect(scrolled).toHaveBeenLastCalledWith(tail(container))
+  rerender(conversation(then, { block, ...props }))
+  expect(log(container).scrollTop).toBe(1000)
 })
 
-const rect = (el, r) => {
-  el.getBoundingClientRect = () => ({ top: 0, left: 0, right: 0, width: 0, x: 0, y: 0, bottom: 0, height: 0, ...r })
-  fireEvent.scroll(window)
+const observed = () => {
+  const seen = { nodes: [], resize: null, disconnected: false }
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback) { seen.resize = callback }
+    observe(node) { seen.nodes.push(node) }
+    disconnect() { seen.disconnected = true }
+  })
+  return seen
 }
 
-test('when the page scrolls instead of the list, the distance is measured from the end of the list', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
-  scrolled.mockClear()
+test('a change of size goes to the end only when the end was in view', () => {
+  const seen = observed()
+  const { container, unmount } = render(conversation(two))
+  expect(seen.nodes).toEqual([log(container), log(container).firstElementChild])
+  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 })
+  seen.resize([])
+  expect(log(container).scrollTop).toBe(100)
+  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 })
+  seen.resize([])
+  expect(log(container).scrollTop).toBe(1000)
+  unmount()
+  expect(seen.disconnected).toBe(true)
+})
+
+test('below 900 px the page itself goes to its end', () => {
+  const { container, rerender } = render(conversation(two))
   geometry(log(container), { scrollHeight: 800, clientHeight: 800, scrollTop: 0 })
   page({ scrollHeight: 3000, clientHeight: 700, scrollTop: 100 })
-  rect(log(container), { bottom: 1500 })
-  rerender(<Conversation state={three('assistant')} progress={null} onRetry={noop} />)
-  expect(scrolled).not.toHaveBeenCalled()
-  rect(log(container), { bottom: 850 })
-  rerender(<Conversation state={{ ...three('assistant'), messages: [...three('assistant').messages, msg('4', 'assistant', 'd')] }} progress={null} onRetry={noop} />)
-  expect(scrolled).toHaveBeenLastCalledWith(tail(container))
+  rerender(conversation(three('assistant')))
+  expect(document.documentElement.scrollTop).toBe(100)
+  rerender(conversation({ ...two, messages: [...three('assistant').messages, msg('4', 'user', 'd')] }))
+  expect(document.documentElement.scrollTop).toBe(3000)
 })
 
-test('a reply taller than the list opens at its start', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
-  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 })
-  const spy = vi.fn()
-  Element.prototype.scrollIntoView = function (o) { spy(this, o) }
-  const original = Element.prototype.getBoundingClientRect
-  Element.prototype.getBoundingClientRect = function () { return { ...original.call(this), height: this.classList.contains('turn') ? 900 : 0 } }
-  rerender(<Conversation state={three('assistant')} progress={null} onRetry={noop} />)
-  Element.prototype.getBoundingClientRect = original
-  expect(spy).toHaveBeenLastCalledWith(tail(container), { block: 'start' })
-})
-
-test('a short reply is only brought into view, not pushed to the end', () => {
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
-  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 })
-  const spy = vi.fn()
-  Element.prototype.scrollIntoView = function (o) { spy(this, o) }
-  rerender(<Conversation state={three('assistant')} progress={null} onRetry={noop} />)
-  expect(spy).toHaveBeenLastCalledWith(tail(container), { block: 'nearest' })
-})
-
-test('on the page scroller the chat box stays visible after a new turn', () => {
-  const box = document.createElement('div')
-  box.className = 'compose'
-  document.body.append(box)
-  const { container, rerender } = render(<Conversation state={two} progress={null} onRetry={noop} />)
+test('a lower window keeps the end of the page in view', () => {
+  const { container } = render(conversation(two))
   geometry(log(container), { scrollHeight: 800, clientHeight: 800, scrollTop: 0 })
-  page({ scrollHeight: 3000, clientHeight: 700, scrollTop: 100 })
-  rect(log(container), { bottom: 750 })
-  rerender(<Conversation state={three('user')} progress={null} onRetry={noop} />)
-  expect(scrolled).toHaveBeenLastCalledWith(box)
-  box.remove()
+  page({ scrollHeight: 3000, clientHeight: 700, scrollTop: 2300 })
+  fireEvent.resize(window)
+  expect(document.documentElement.scrollTop).toBe(3000)
+})
+
+// A stand-in for layout, which jsdom lacks: what is in the column is stacked in document order,
+// 100px each unless its content says otherwise, and moves up as the list is scrolled.
+const layOut = () =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const column = this.parentElement
+    if (!column?.classList.contains('column')) return { top: 0, bottom: 0 }
+    // A message has no attribute to set: a long one says so in its text.
+    const height = (node) =>
+      Number(node.querySelector('[data-height]')?.dataset.height ?? (node.textContent.includes('long text') ? 600 : 100))
+    const before = [...column.children].slice(0, [...column.children].indexOf(this))
+    const top = before.reduce((sum, node) => sum + height(node), 0) - column.parentElement.scrollTop
+    return { top, bottom: top + height(this) }
+  })
+
+const talk = (...froms) => froms.map((from, i) => msg(String(i + 1), from, `m${i + 1}`))
+const asked = talk('user', 'assistant', 'user', 'assistant', 'user')
+const answered = talk('user', 'assistant', 'user', 'assistant', 'user', 'assistant')
+const drafted = (messages) => ({ ...base, messages, publications: [done], panel: draft })
+// "Publié" stands where the publication happened: after the second message.
+const shown = (messages) => ({ ...base, messages, publications: [done], panel: { ...draft, kind: 'published', publication: done } })
+const tall = (height) => () => <section data-height={height} />
+
+test.each([
+  // m1 to m4 and the trace after m2 take 0-500, the block 500-800. The answer takes it down, past m5.
+  ['the block itself', drafted(asked), 300, drafted(answered), 300, 550, 750],
+  ['what is above the block', drafted(asked), 300, drafted(answered), 300, 150, 150],
+  // Only the last 20px of the block are left at the top: the request under it, at 800, is being read.
+  ['what is below the last pixels of the block', drafted(asked), 300, drafted(answered), 300, 780, 480],
+  // "Publié", 200px high, is above: it leaves its place when new changes make a block further down.
+  ['what is below a result that becomes a draft further down', shown(asked), 200, drafted(answered), 300, 450, 350],
+  // The draft, at the end, is emptied: "Publié" is shown again above what is being read.
+  ['what is below a result that comes back', drafted(asked), 300, shown(answered), 200, 350, 450],
+])('an arriving answer does not move what is being read: %s', (_, first, firstHeight, then, thenHeight, from, expected) => {
+  layOut()
+  const { container, rerender } = render(conversation(first, { block: tall(firstHeight) }))
+  geometry(log(container), { scrollHeight: 2000, clientHeight: 250, scrollTop: from })
+  // As the browser may do on its own when nodes are moved.
+  log(container).scrollTop = 900
+  rerender(conversation(then, { block: tall(thenHeight) }))
+  expect(log(container).scrollTop).toBe(expected)
+})
+
+test('an arriving answer does not move someone reading their own long request', () => {
+  layOut()
+  const messages = talk('user', 'assistant')
+  const { container, rerender } = render(shell({ state: drafted(messages), pending: 'long text', progress: 'Je cherche…' }))
+  // m1, m2 and the trace take 0-300, the block 300-400: the pending request starts at 400.
+  geometry(log(container), { scrollHeight: 2000, clientHeight: 250, scrollTop: 450 })
+  const stored = [...messages, msg('3', 'user', 'long text'), msg('4', 'assistant', 'Voilà')]
+  rerender(shell({ state: drafted(stored) }))
+  // The block went below the answer: the stored request now starts at 300.
+  expect(log(container).scrollTop).toBe(350)
+})
+
+test('a request that did not leave is not mistaken for an earlier one', () => {
+  layOut()
+  const messages = talk('user', 'assistant')
+  const state = { ...base, messages }
+  const { container, rerender } = render(shell({ state, pending: 'long text' }))
+  geometry(log(container), { scrollHeight: 2000, clientHeight: 250, scrollTop: 250 })
+  rerender(shell({ state }))
+  expect(log(container).scrollTop).toBe(250)
+})
+
+const failedPanel = { ...draft, error: 'failed' }
+const withPanel = (panel) => ({ ...two, panel })
+const failureTitle = () => screen.queryByRole('heading', { name: "La publication n'a pas abouti" })
+
+test('a failure reported before the publication is over still gets the focus on its title', () => {
+  const { rerender } = render(shell({ state: withPanel(draft) }))
+  rerender(shell({ state: withPanel(draft), working: 'publish' }))
+  rerender(shell({ state: withPanel(failedPanel), working: 'publish' }))
+  expect(failureTitle()).toBeNull()
+  rerender(shell({ state: withPanel(failedPanel) }))
+  expect(failureTitle()).toHaveFocus()
+})
+
+test('a second failure puts the focus on the failure again', () => {
+  const { rerender } = render(shell({ state: withPanel(failedPanel) }))
+  rerender(shell({ state: withPanel(failedPanel), working: 'publish' }))
+  expect(failureTitle()).toBeNull()
+  rerender(shell({ state: withPanel(failedPanel) }))
+  expect(failureTitle()).toHaveFocus()
+})
+
+const changes = { ...draft, pages: [] }
+const inOrder = (container) => [...container.querySelectorAll('.said, .turn > p:not(.who), .block h2, .busy')].map((n) => n.textContent)
+
+test('the block follows the last answer, and stays above a request being answered', () => {
+  const state = { ...base, messages: [msg('1', 'user', 'Premier'), msg('2', 'assistant', 'Prêt')], panel: changes }
+  const { container, rerender } = render(shell({ state }))
+  const section = screen.getByRole('region', { name: 'Changements' })
+  const asking = { ...state, messages: [...state.messages, msg('3', 'user', 'Encore')] }
+  rerender(shell({ state: asking, progress: 'Je cherche…', working: 'answer' }))
+  expect(inOrder(container)).toEqual(['Premier', 'Prêt', 'Ce qui va changer', 'Encore', 'Je cherche…'])
+  expect(screen.getByRole('region', { name: 'Changements' })).toBe(section)
+  rerender(shell({ state: { ...asking, messages: [...asking.messages, msg('4', 'assistant', 'Voilà')] } }))
+  expect(inOrder(container)).toEqual(['Premier', 'Prêt', 'Encore', 'Voilà', 'Ce qui va changer'])
+  expect(screen.getByRole('region', { name: 'Changements' })).toBe(section)
+})
+
+test('a request that is still pending comes after the block', () => {
+  const state = { ...base, messages: [msg('1', 'user', 'Premier'), msg('2', 'assistant', 'Prêt')], panel: changes }
+  const { container } = render(shell({ state, pending: 'Encore', progress: 'Je cherche…' }))
+  expect(inOrder(container)).toEqual(['Premier', 'Prêt', 'Ce qui va changer', 'Encore', 'Je cherche…'])
+})
+
+test('a block that does not follow an answer says it comes from the assistant', () => {
+  const answered = { ...base, messages: [msg('1', 'user', 'a'), msg('2', 'assistant', 'b')], panel: changes }
+  const { rerender } = render(shell({ state: answered }))
+  const label = () => screen.getByRole('region', { name: 'Changements' }).parentElement.querySelector('.who')
+  expect(label()).toBeNull()
+  rerender(shell({ state: { ...answered, messages: [msg('1', 'user', 'a', { failed: true })] } }))
+  expect(label()).toHaveTextContent('Assistant')
+})
+
+test('while publishing the conversation does not show the assistant at work', () => {
+  const state = { ...two, panel: changes, busy: { kind: 'publish', label: '' } }
+  const { container, rerender } = render(shell({ state, working: 'publish', progress: 'Je me mets au travail…' }))
+  const quiet = () => {
+    expect(container.querySelector('.busy')).toBeNull()
+    expect(container.querySelector('[role="status"].visually-hidden')).toHaveTextContent('')
+  }
+  quiet()
+  // A publication followed after a cut stream is known only from the state.
+  rerender(shell({ state }))
+  quiet()
+})
+
+test('an arriving answer with changes leaves the focus in the message box', () => {
+  const asking = { ...base, messages: [msg('1', 'user', 'a')] }
+  const { rerender } = render(shell({ state: asking, progress: 'Je cherche…' }))
+  const box = screen.getByRole('textbox', { name: 'Votre message' })
+  box.focus()
+  rerender(shell({ state: { ...base, messages: [...asking.messages, msg('2', 'assistant', 'b')], panel: changes } }))
+  expect(box).toHaveFocus()
+})
+
+test('the title of the block takes the focus for an undo to confirm and for a failure', () => {
+  const state = { ...two, panel: changes }
+  const { rerender } = render(shell({ state }))
+  rerender(shell({ state: { ...two, panel: { ...changes, kind: 'undo' } } }))
+  expect(screen.getByRole('heading', { name: 'Ce qui va revenir comme avant' })).toHaveFocus()
+  rerender(shell({ state }))
+  screen.getByRole('button', { name: 'Publier' }).focus()
+  rerender(shell({ state: { ...two, panel: { ...changes, error: 'failed' } } }))
+  expect(screen.getByRole('heading', { name: "La publication n'a pas abouti" })).toHaveFocus()
+})
+
+test('the result of a publication gets the focus, even from the message box', () => {
+  const state = { ...two, panel: changes }
+  const { rerender } = render(shell({ state }))
+  screen.getByRole('textbox', { name: 'Votre message' }).focus()
+  rerender(shell({ state: { ...two, publications: [done], panel: { ...changes, kind: 'published', publication: { id: 'p1', at: 'now', kind: 'publish', canUndo: true } } } }))
+  expect(screen.getByRole('heading', { name: 'Publié' })).toHaveFocus()
 })
 
 test('a failed message offers Réessayer and says the message is kept', async () => {
@@ -168,8 +338,15 @@ test('new replies are in a polite live region and a sent file cannot be removed'
   const state = { ...base, messages: [msg('1', 'user', 'Voici', { files: [file] }), msg('2', 'assistant', 'Reçu')] }
   const { container } = render(<Conversation state={state} progress={null} onRetry={noop} />)
   expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Reçu')
-  expect(screen.getByText('PDF, 2,4 Mo, bien reçu')).toBeInTheDocument()
+  expect(screen.getByText('article.pdf')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Retirer/ })).toBeNull()
+})
+
+test('a sent file is shown by its name, type and size, without the state of its upload', () => {
+  const file = { id: 'f', name: 'article.pdf', type: 'PDF', size: 2_400_000, status: 'ready' }
+  const state = { ...base, messages: [msg('1', 'user', 'Voici', { files: [file] })] }
+  const { container } = render(<Conversation state={state} progress={null} onRetry={noop} />)
+  expect(container.querySelector('.file')).toHaveTextContent(/^article\.pdfPDF, 2,4\sMo$/)
 })
 
 test('the limit state replaces the home screen only through the shell', () => {
@@ -217,15 +394,6 @@ test('Réessayer hands focus to the message box', async () => {
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Votre message' }))
 })
 
-test('a new progress label does not move a user who scrolled up', () => {
-  const asked = { ...two, messages: [...two.messages, msg('3', 'user', 'c')] }
-  const { container, rerender } = render(<Conversation state={asked} progress="Je cherche…" onRetry={noop} />)
-  scrolled.mockClear()
-  geometry(log(container), { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 })
-  rerender(<Conversation state={asked} progress="Je lis la page…" onRetry={noop} />)
-  expect(scrolled).not.toHaveBeenCalled()
-})
-
 test('Réessayer is a button on its own line, outside the sentence', () => {
   const state = { ...base, messages: [msg('1', 'user', 'Bonjour', { failed: true })] }
   render(<Conversation state={state} progress={null} onRetry={noop} />)
@@ -233,4 +401,60 @@ test('Réessayer is a button on its own line, outside the sentence', () => {
   expect(button).toHaveClass('btn')
   expect(button).not.toHaveClass('dark')
   expect(button.closest('p')).toBeNull()
+})
+
+const traces = (container) => [...container.querySelectorAll('.trace')]
+
+test.each([
+  ['publish', 'Publié · 6 changements sur 2 pages', 2],
+  ['undo', 'Publication annulée · 6 changements sur 2 pages', 2],
+  ['restore', 'Publication rétablie · 6 changements sur 2 pages', 2],
+  ['publish', 'Publié · 6 changements', null],
+])('the trace of a %s is one line without anything to click: %s', (kind, line, pageCount) => {
+  const publication = { id: 'p1', kind, count: 6, pageCount, at: 'now', after: '2' }
+  const { container } = render(conversation({ ...two, publications: [publication] }))
+  const [trace] = traces(container)
+  expect(trace.tagName).toBe('P')
+  expect(trace.textContent).toBe(line)
+  expect(trace.querySelector('a, button')).toBeNull()
+  expect(trace.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+})
+
+test('publications stay where they happened, with one block for what comes next', () => {
+  const messages = talk('user', 'assistant', 'user', 'assistant', 'user', 'assistant')
+  const publications = [
+    { id: 'p1', kind: 'publish', count: 6, pageCount: 2, at: 'now', after: '2' },
+    { id: 'p2', kind: 'undo', count: 6, pageCount: 2, at: 'now', after: '4' },
+  ]
+  const { container } = render(shell({ state: { ...base, messages, publications, panel: changes } }))
+  const lines = [...container.querySelectorAll('.said, .turn > p:not(.who), .block h2, .trace')].map((n) => n.textContent)
+  expect(lines).toEqual([
+    'm1', 'm2', 'Publié · 6 changements sur 2 pages',
+    'm3', 'm4', 'Publication annulée · 6 changements sur 2 pages',
+    'm5', 'm6', 'Ce qui va changer',
+  ])
+  expect(screen.getAllByRole('region', { name: 'Changements' })).toHaveLength(1)
+})
+
+test.each([
+  ['undo', 'Publication annulée'],
+  ['restore', 'Publication rétablie'],
+])('the result of an %s gets the focus on its title', (kind, title) => {
+  const confirming = { ...two, publications: [done], panel: { ...changes, kind } }
+  const { rerender } = render(shell({ state: confirming }))
+  const publication = { id: 'p2', at: 'now', kind, canUndo: true }
+  rerender(shell({ state: { ...two, publications: [done, { ...done, id: 'p2', kind }], panel: { ...changes, kind: 'published', publication } } }))
+  expect(screen.getByRole('heading', { name: title })).toHaveFocus()
+})
+
+test.each([
+  // The result, 200px high, gives way to its trace in the same place; the block goes to the end.
+  ['a result that becomes a trace', shown(asked), 200, drafted(answered), 300],
+  ['a trace that becomes the result again', drafted(asked), 300, shown(answered), 200],
+])('an arriving answer does not move someone reading %s', (_, first, firstHeight, then, thenHeight) => {
+  layOut()
+  const { container, rerender } = render(conversation(first, { block: tall(firstHeight) }))
+  geometry(log(container), { scrollHeight: 2000, clientHeight: 250, scrollTop: 220 })
+  rerender(conversation(then, { block: tall(thenHeight) }))
+  expect(log(container).scrollTop).toBe(220)
 })
