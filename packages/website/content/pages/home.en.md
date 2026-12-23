@@ -14,7 +14,7 @@ tiles:
   affiliations:
     title: Affiliations
     body_html: MAP5 — Université Paris Cité<br>CEVIPOF / CNRS
-    note: 45 rue des Saints-Pères · 75270 Paris · Office 742-C
+    note: 45 rue des Saints-Pères · 75270 Paris · Office 731-E
   methodes:
     title: Methods
     items:
@@ -35,6 +35,6 @@ tiles:
 
 Brigitte Le Roux's work focuses on *Geometric Data Analysis* (GDA) and its applications, an approach at the crossroads of multivariate statistics, quantitative sociology and political science.
 
-Member of [MAP5](http://map5.mi.parisdescartes.fr/) at Université Paris Cité (45 rue des Saints-Pères, office 742-C) and associate researcher at [CEVIPOF&nbsp;/&nbsp;CNRS](https://www.sciencespo.fr/cevipof/), she develops and applies GDA methods to objects in the social sciences.
+Member of [MAP5](http://map5.mi.parisdescartes.fr/) at Université Paris Cité (45 rue des Saints-Pères, office 731-E) and associate researcher at [CEVIPOF&nbsp;/&nbsp;CNRS](https://www.sciencespo.fr/cevipof/), she develops and applies GDA methods to objects in the social sciences.
 
 The methods studied include Multiple Correspondence Analysis (MCA), Principal Component Analysis (PCA), Structured Data Analysis and Combinatorial Inference — developed with Henry Rouanet and set out in the book *Combinatorial Inference in Geometric Data Analysis*.
