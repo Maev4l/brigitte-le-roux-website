@@ -72,4 +72,3 @@ packages/infrastructure/.terraform/
 packages/infrastructure/terraform.tfstate
 packages/infrastructure/terraform.tfstate.backup
 packages/infrastructure/terraform.tfvars
-packages/infrastructure/.terraform.lock.hcl
