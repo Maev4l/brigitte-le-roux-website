@@ -6,8 +6,8 @@ CloudFront on `brigitte-le-roux.com`.
 
 ## Stack
 
-- Astro 5 (static output), Yarn, strict version pinning, no TypeScript.
-- `aws-amplify` v6 (auth only) + `esbuild` are the sole non-Astro deps —
+- Astro (static output), Yarn, strict version pinning, no TypeScript.
+- `aws-amplify` (auth only) + `esbuild` are the sole non-Astro deps —
   both exist for the CMS sign-in shim; see **CMS sign-in** below.
 - Monorepo layout: `packages/website/` (Astro site), `packages/infrastructure/`
   (Terraform). Yarn workspaces are NOT used — there is no root
@@ -243,7 +243,7 @@ make frontend-pull ARGS="--delete"            # also delete local files no longe
 The editor signs in through a standalone popup at `/cms/auth/`
 (`packages/website/public/cms/auth/index.html`) — Sveltia's OAuth shim.
 It authenticates against the Cognito user pool with **USER_SRP_AUTH**
-via the AWS Amplify JS **v6** auth client, then hands the resulting
+via the AWS Amplify JS auth client, then hands the resulting
 `id_token` back to Sveltia over Sveltia's `postMessage` protocol. No
 Hosted UI, no OAuth redirect: the editor stays on
 `cms.brigitte-le-roux.com` end-to-end.
@@ -258,7 +258,7 @@ copies `public/` into `dist/`.
 Three constraints hold this shape in place — change any of them and the
 sign-in page breaks:
 
-- **Amplify v6 ships no browser-global build.** There is no script tag
+- **Amplify ships no browser-global build.** There is no script tag
   that yields a usable global, so a bundler is mandatory. (The public
   CDNs can generate an ESM graph on demand, but those files are built
   per request and can therefore never carry an SRI hash — not

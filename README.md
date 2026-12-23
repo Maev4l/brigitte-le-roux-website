@@ -13,7 +13,7 @@ through an assistant page at `https://edition.brigitte-le-roux.com/`.
 brigitte-leroux-website/
 ├── Makefile                           # root convenience targets (delegate only)
 ├── packages/
-│   ├── website/                       # Astro 5 static site
+│   ├── website/                       # Astro static site
 │   │   ├── content/
 │   │   │   ├── pages/                 # markdown content (flat per-locale layout)
 │   │   │   │   ├── <slug>.{fr,en}.md          # e.g. cv.fr.md ↔ /cv/
@@ -26,7 +26,7 @@ brigitte-leroux-website/
 │   │   │   └── favicon.{svg,ico}      # tracked
 │   │   └── scripts/                   # deploy.sh, pull-public.sh
 │   ├── editor/                        # React + Vite editing page (French, one conversation)
-│   ├── functions/                     # AWS Lambdas (Node.js 22, arm64)
+│   ├── functions/                     # AWS Lambdas (Node.js, arm64)
 │   │   ├── github-gateway/            # Cognito-authenticated proxy to GitHub
 │   │   ├── media-manager/             # Issues S3 upload creds (LWA + Hono)
 │   │   └── editor/                    # Assistant back end (LWA + Hono, streamed, Bedrock)
@@ -41,22 +41,60 @@ brigitte-leroux-website/
 
 ## Architecture in one diagram
 
-```
-editor                                        public visitor
-  │                                                │
-  ▼                                                ▼
-cms.brigitte-le-roux.com/cms/                  brigitte-le-roux.com
-  │  Sveltia SPA (S3, served via CloudFront)     │  static HTML/CSS/JS
-  │  Cognito SRP login via OAuth shim            │  served via CloudFront
-  ▼                                                ▲
-/api/git/*  →  github-gateway Lambda             │
-                  │ JWT-auth + path allowlist     │
-                  ▼                               │
-              GitHub repo (main branch)           │
-                  │ push                          │
-                  ▼                               │
-              GitHub Actions deploy-website.yml ──┘
-                  │ Astro build + S3 sync + CF invalidate
+```mermaid
+flowchart TB
+  visitor(["Public visitor"])
+  editor(["Site editor"])
+
+  subgraph site["brigitte-le-roux.com"]
+    siteCF["CloudFront"]
+  end
+
+  subgraph cms["cms.brigitte-le-roux.com (forms)"]
+    cmsCF["CloudFront<br/>Sveltia CMS"]
+    cmsAuth["Cognito pool<br/>password"]
+    api["API Gateway<br/>JWT authorizer"]
+    gateway["github-gateway Lambda<br/>path allowlist"]
+    media["media-manager Lambda<br/>S3 upload credentials"]
+  end
+
+  subgraph edition["edition.brigitte-le-roux.com (conversation)"]
+    edCF["CloudFront"]
+    edAuth["Cognito pool<br/>password + TOTP"]
+    edPage[("Page bucket<br/>React app")]
+    edFn["editor Lambda<br/>function URL, streamed"]
+    edData[("Private bucket<br/>conversations, drafts,<br/>uploaded files")]
+    bedrock["Amazon Bedrock"]
+  end
+
+  repo["GitHub repo<br/>main branch"]
+  actions["GitHub Actions<br/>deploy-website.yml"]
+  bucket[("Site bucket<br/>built pages, /cms/, /data/")]
+
+  visitor --> siteCF
+  siteCF --> bucket
+
+  editor -->|sign-in| cmsAuth
+  editor --> cmsCF
+  cmsCF -->|"/cms/*"| bucket
+  cmsCF -->|"/api/*"| api
+  api -->|"/api/git/*"| gateway
+  api -->|"/api/media/*"| media
+  gateway -->|commit on save| repo
+  editor -->|"CMS media upload"| bucket
+
+  editor -->|sign-in| edAuth
+  editor --> edCF
+  edCF --> edPage
+  edCF -->|"/api/*"| edFn
+  edFn --> bedrock
+  edFn <--> edData
+  editor -->|"file upload, signed links"| edData
+  edFn -->|commit on publish| repo
+  edFn -->|"published files, /data/"| bucket
+
+  repo -->|push| actions
+  actions -->|"build + sync except /data/,<br/>then invalidate site + cms CloudFront"| bucket
 ```
 
 ## Editing page (assistant)
