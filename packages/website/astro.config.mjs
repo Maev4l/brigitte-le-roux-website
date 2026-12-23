@@ -17,5 +17,8 @@ export default defineConfig({
     })
   ],
   server: { port: 4321 },
+  // The default drops the line break between inline elements, which glues words
+  // together (e.g. a book title and its authors). `true` keeps it as one space.
+  compressHTML: true,
   build: { format: 'directory' }
 });

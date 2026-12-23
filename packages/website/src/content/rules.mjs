@@ -1,5 +1,5 @@
 // Content rules shared by the site build and the editor function. `z` is a
-// parameter because the site gets zod from astro:content and the function from
+// parameter because the site gets zod from astro/zod and the function from
 // its own dependency; this file imports nothing.
 export const makeRules = (z) => {
   // Reusable item schemas for the inlined listing arrays carried by the
@@ -172,7 +172,7 @@ export const makeRules = (z) => {
       description: z.string(),
       keywords: z.string()
     }),
-    nav: z.record(z.string()),
+    nav: z.record(z.string(), z.string()),
     footer: z.object({
       affiliation: z.string(),
       switchLang: z.string()

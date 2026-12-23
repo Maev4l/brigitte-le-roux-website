@@ -41,7 +41,7 @@ Per-locale filenames are flat — `<slug>.<locale>.md` rather than
 
 ### Frontmatter fields
 
-Validated by the Zod schema in `packages/website/src/content/config.mjs`:
+Validated by the Zod schema in `packages/website/src/content.config.mjs`:
 
 - Common: `title`, `locale`, `slug`, optional `description`, optional
   `keywords`.
@@ -73,7 +73,7 @@ appear first regardless of YAML order.
 ### Inline listing entries
 
 Each entry is a YAML mapping inside the page's `books:` or `publications:`
-array. Schemas in `packages/website/src/content/config.mjs`. Shapes:
+array. Schemas in `packages/website/src/content.config.mjs`. Shapes:
 
 ```yaml
 # In packages/website/content/pages/livres.{fr,en}.md — same data in both files since
@@ -181,7 +181,7 @@ Adding a new book / publication:
   build time (`packages/editor/site-icons.js`); do not copy them.
 - Content schemas shared with the function live in
   `packages/website/src/content/rules.mjs` (zod injected, no imports). Edit
-  schemas there; `src/content/config.mjs` wraps them for Astro.
+  schemas there; `src/content.config.mjs` wraps them for Astro.
 - Assistant behaviour is `packages/functions/editor/instructions.md`
   (French, bundled as text); `yarn --cwd packages/functions/editor evals`
   checks it against a real model.

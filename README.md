@@ -224,7 +224,7 @@ Open `packages/website/content/pages/livres.{fr,en}.md` (books) or
 `publications:` array. Both locale files need the entry. The CMS does
 this via forms; direct YAML editing also works.
 
-Schemas are in `packages/website/src/content/config.mjs`. The catch-all
+Schemas are in `packages/website/src/content.config.mjs`. The catch-all
 routes sort by `year` descending at build time — no manual ordering needed.
 
 ## Static assets
