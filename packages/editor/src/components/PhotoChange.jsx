@@ -1,9 +1,9 @@
 import { Picture } from './Picture.jsx'
 
-// The caption is for the eye; the image's own text names it with its page for screen readers.
+// The caption is for the eye; the image's own text names it with what it shows for screen readers.
 // What stands for a picture that cannot be loaded has to name its side itself.
-const Side = ({ side, page }) => {
-  const name = `${side.label}, ${page}`
+const Side = ({ side, of }) => {
+  const name = `${side.label}, ${of}`
   return (
     <figure>
       {side.url ? (
@@ -20,9 +20,9 @@ const Side = ({ side, page }) => {
   )
 }
 
-export const PhotoChange = ({ photo, page }) => (
+export const PhotoChange = ({ photo, name }) => (
   <div className="photos">
-    <Side side={photo.before} page={page} />
-    <Side side={photo.after} page={page} />
+    <Side side={photo.before} of={name} />
+    <Side side={photo.after} of={name} />
   </div>
 )

@@ -172,8 +172,27 @@ Adding a new book / publication:
 - The draft is a list of operations replayed on the current `main` at publish
   (`lib/draft/`); the assistant never publishes, only the page's button does.
 - The page is one conversation, with no side panel: the pending changes and the
-  publish or undo result are a block inside it. Each publication leaves a trace
+  publication result are a block inside it. Each publication leaves a trace
   in the state (`publications`), kept apart from the messages the model reads.
+  There is no undo: the user publishes the opposite change.
+- The draft also replaces a file under the same name (same address, no link
+  changes) and deletes a file no page uses, each only once the user has agreed.
+  The function writes `data/` only from an attached file, and replaces or
+  deletes only what the published list shows.
+- Publishing order (`lib/publish/`): archive what goes away, copy new files
+  (a replacement as a multipart upload left incomplete, so invisible), commit
+  the pages, complete the replacements with `If-Match`, delete, clear
+  CloudFront. A failure before the commit changes nothing; after it
+  (`publishing.online`, `forward.mjs`) the publication only goes forward and
+  blocks the next one until finished.
+- The archive is `archives/` in the private bucket, expired after 365 days by a
+  bucket rule. Only the owner restores from it (owner's guide). Discard and the
+  daily sweep leave it alone. The function's role is denied deleting there, and
+  writing without `If-None-Match` (the bucket is not versioned).
+- The daily sweep drops a conversation older than 90 days and its files, but
+  keeps the record and files of a publication that is online and unfinished.
+- `packages/website/src/lib/data-files.mjs` (no imports) is shared by the
+  page, the function and `scripts/upload-file.sh`: cache paths and size format.
 - The draft and conversation are shared by all accounts; page settings are per
   account (`lib/store/settings.mjs`), keyed by the session's claims, never by
   anything the request says.
@@ -187,8 +206,12 @@ Adding a new book / publication:
   checks it against a real model.
 - Checks: `make check-editor-function`, `make check-editor`, `make check-infra`
   (also `check-website`, `check-functions`). `make editor-deploy` ships the page.
-- `packages/website/scripts/deploy.sh` syncs `data/` without `--delete`:
-  files published through the page exist only in S3.
+- `packages/website/scripts/deploy.sh` sends nothing to `data/`: the user
+  replaces and deletes files there, and a local copy would bring back or
+  overwrite them. `make frontend-upload FILE=<name>` sends one file.
+- The site distribution serves `/data/*` with `Cache-Control: no-cache` to
+  browsers (a file can change under its name); CloudFront still caches it, so
+  whatever replaces or deletes a file must invalidate it.
 
 ## Static assets
 
@@ -209,8 +232,8 @@ when ambiguity is possible, prefer descriptive basenames
 **`packages/website/public/` is gitignored.** The canonical store is the production S3 bucket. One file
 in `packages/website/public/data/` exceeds GitHub's 100 MB per-file cap, so tracking it in git is not
 viable; rather than splitting strategy with Git LFS, the project treats S3 as the
-source of truth — which is consistent with how `make frontend-deploy` already works (build →
-sync `dist/` to S3).
+source of truth. `make frontend-deploy` sends the built pages only; a binary reaches `data/`
+through `make frontend-upload`, the editing page or the CMS.
 
 **Carve-out: `packages/website/public/cms/**` IS git-tracked.** The
 Sveltia loader, editorial config (`config.yml`), and OAuth shim that
@@ -332,7 +355,8 @@ Limitations (v1):
 - Replacing an existing file with the same name shows stale content on
   the public site until CloudFront's CachingOptimized TTL (24h
   default) expires. Re-using filenames is therefore best avoided —
-  prefer a new filename each upload.
+  prefer a new filename each upload. Nothing archives the old file either.
+  The editing page and `make frontend-upload` do both.
 
 ### Deploying CMS frontend changes (config.yml, auth/, loader)
 
@@ -373,8 +397,9 @@ that ran in response to an unrelated commit on main.
 When several contributors edit content from different machines:
 
 1. `make frontend-pull` — sync any changes others have pushed since your last sync.
-2. Edit `packages/website/public/` locally (add/replace PDFs, data files, photos).
-3. `make frontend-deploy` — build, push `packages/website/public/` to S3, invalidate CloudFront.
+2. Add or replace PDFs, data files and photos in `packages/website/public/data/`.
+3. `make frontend-upload FILE=<name>` for each — before replacing a file it asks and
+   archives the old one, then it invalidates CloudFront.
 
 Always pull before editing. `make frontend-pull` uses `aws s3 sync`'s default mtime
 comparison, so it correctly downloads anything newer on S3 without overwriting
@@ -530,7 +555,8 @@ yarn --cwd packages/website install
 make frontend-dev       # http://localhost:4321
 make frontend-build     # → packages/website/dist/
 make frontend-pull      # sync packages/website/public/ from S3
-make frontend-deploy    # build + S3 sync + CloudFront invalidation
+make frontend-deploy    # build + S3 sync of the pages (not data/) + CloudFront invalidation
+make frontend-upload FILE=<name>  # send one file of public/data/
 make infra-plan         # terraform plan
 make infra-apply        # terraform apply
 ```

@@ -7,8 +7,9 @@ export default defineConfig({
   server: {
     port: 4322,
     strictPort: true,
-    // The page loads the public site's fonts, which live outside this package.
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../website/public/fonts'] },
+    // The page loads the public site's fonts, and what both sites do the same way for files.
+    // Both live outside this package.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../website/public/fonts', '../website/src/lib/data-files.mjs'] },
   },
   test: {
     environment: 'jsdom',

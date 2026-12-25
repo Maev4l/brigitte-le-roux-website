@@ -100,9 +100,6 @@ export const makeApi = ({ auth, fetch: doFetch = (...a) => globalThis.fetch(...a
     sendMessage: (body, onEvent, options) => stream('/api/messages', body, onEvent, options),
     retry: (onEvent, options) => stream('/api/messages/retry', {}, onEvent, options),
     publish: (body, onEvent, options) => stream('/api/publish', body, onEvent, options),
-    undo: (body, onEvent, options) => stream('/api/undo', body, onEvent, options),
-    previewUndo: () => json('POST', '/api/undo/preview', {}),
-    cancelUndo: () => json('DELETE', '/api/undo/preview'),
     discard: () => json('POST', '/api/discard', {}),
     startFile: (body) => json('POST', '/api/files', body),
     fileLinks: (id, parts, { photo = false } = {}) =>

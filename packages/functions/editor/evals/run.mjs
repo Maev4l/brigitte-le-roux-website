@@ -42,32 +42,25 @@ const runOne = async (request) => {
 }
 
 const tryOne = async (request, logs) => {
-  const s = setup()
+  const s = setup(request.site ? { site: request.site } : {})
   const assistant = makeAssistant({
     model,
     instructions,
     publisher: s.publisher,
     store: s.store,
+    uploads: s.uploads,
     siteFiles: s.siteFiles,
     now: () => new Date('2026-12-21T10:00:00Z'),
     log: (entry) => logs.push(entry),
   })
 
-  for (const earlier of request.published ?? []) {
-    await s.addOperations({
-      id: earlier.id,
-      action: 'replace_text',
-      args: { page: earlier.page, edits: [{ locale: 'fr', find: earlier.find, replace: earlier.replace }] },
-      summary: earlier.id,
-    })
-    await s.publishNow()
-  }
   for (const [index, file] of request.files.entries()) {
     const photoSize = file.type === 'JPEG' || file.type === 'PNG' || file.type === 'WebP' ? Math.round(file.size / 2) : null
-    await s.attach({ id: `file${index + 1}`, name: file.name, type: file.type, size: file.size, photoSize, bytes: Buffer.alloc(8) })
+    await s.attach({ id: `file${index + 1}`, name: file.name, given: file.given, type: file.type, size: file.size, photoSize, bytes: Buffer.alloc(8) })
   }
 
   const replies = []
+  const turns = []
   for (const [index, text] of request.turns.entries()) {
     await s.store.update((state) => ({
       ...state,
@@ -75,13 +68,14 @@ const tryOne = async (request, logs) => {
     }))
     const state = await assistant.reply()
     replies.push(state.messages.at(-1).text)
+    turns.push(state.operations)
   }
 
   const { snapshot, files } = await s.publisher.workingCopy()
   const original = originalOf(snapshot)
-  const { operations, undoPreview } = await s.store.read()
-  const draft = { operations, original, content: new Map([...original, ...files]), undoPreview }
-  return { replies, problems: request.expect(draft, replies), tokens: tokensOf(logs), calls: actionsOf(logs) }
+  const { operations } = await s.store.read()
+  const draft = { operations, original, content: new Map([...original, ...files]) }
+  return { replies, problems: request.expect(draft, replies, turns), tokens: tokensOf(logs), calls: actionsOf(logs) }
 }
 
 let failures = 0

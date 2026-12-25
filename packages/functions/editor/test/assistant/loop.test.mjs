@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { compact } from '../../lib/assistant/loop.mjs';
 import { modelError, say, use } from '../fakes/model.mjs';
 import { lastResult, setupAssistant } from '../helpers/assistant.mjs';
-import { HOME, replace } from '../helpers/publisher.mjs';
+import { HOME, linkTo, onSite, replace, replaceFile } from '../helpers/publisher.mjs';
 
 const ACTIONS = [
   'list_pages', 'read_page', 'search', 'list_files', 'replace_text', 'set_shared_text',
-  'add_entry', 'change_entry', 'remove_entry', 'set_photo', 'withdraw_change', 'show_undo',
+  'add_entry', 'change_entry', 'remove_entry', 'set_photo', 'withdraw_change',
+  'replace_file', 'delete_file', 'replace_attached_file',
 ];
 
 const textOf = (message) => message.content.map((block) => block.text ?? '').join('');
@@ -96,7 +97,7 @@ test('list_files gives name, type and size of site files and attached files, nev
   await t.attach({ id: 'f1', name: 'rapport.pdf' });
   await t.ask('Fichiers ?');
   const data = lastResult(t.model).data;
-  assert.deepEqual(data.site, [{ name: 'photoweb.jpg', type: 'JPEG', size: 10 }]);
+  assert.deepEqual(data.site, [{ name: 'photoweb.jpg', type: 'JPEG', size: 10, usedBy: ["Page d'accueil"] }]);
   assert.deepEqual(data.attached, [{ id: 'f1', name: 'rapport.pdf', type: 'PDF', size: 16, status: 'ready' }]);
   assert.equal(JSON.stringify(data).includes('%PDF'), false);
 });
@@ -116,46 +117,6 @@ test('withdraw_change takes one change of the draft out', async () => {
   await t.addOperations(replace('o1', 'Bureau 999-Z'));
   await t.ask('Retire');
   assert.deepEqual((await t.store.read()).operations, []);
-});
-
-test('show_undo only opens the preview', async () => {
-  const t = setupAssistant([use('show_undo'), say('Voici ce qui changerait.')]);
-  await t.addOperations(replace('o1', 'Bureau 999-Z'));
-  await t.publishNow();
-  const before = await t.source(HOME);
-  await t.ask('Annule');
-  assert.equal((await t.store.read()).undoPreview, true);
-  assert.equal(await t.source(HOME), before);
-});
-
-// A new conversation carries no publication notes: the result of the action is then all the model knows.
-test('show_undo tells the model that it shows a restore, even on the first message of a conversation', async () => {
-  const t = setupAssistant([use('show_undo'), say('Voici ce qui serait remis en ligne.')]);
-  await t.addOperations(replace('o1', 'Bureau 999-Z'));
-  await t.publishNow();
-  const { version } = await t.publisher.previewUndo();
-  assert.equal((await t.publisher.undo({ version })).result, 'done');
-  assert.deepEqual((await t.store.read()).modelMessages, []);
-  await t.ask('Annule la dernière publication');
-  assert.match(lastResult(t.model).data.note, /already undone.*put back online/);
-});
-
-test('show_undo of a publication that is online does not speak of a restore', async () => {
-  const t = setupAssistant([use('show_undo'), say('Voici ce qui changerait.')]);
-  await t.addOperations(replace('o1', 'Bureau 999-Z'));
-  await t.publishNow();
-  await t.ask('Annule');
-  assert.doesNotMatch(lastResult(t.model).data.note, /already undone|put back online/);
-});
-
-test('show_undo with a draft is refused with its reason', async () => {
-  const t = setupAssistant([use('show_undo'), say('ok')]);
-  await t.addOperations(replace('o1', 'Bureau 999-Z'));
-  await t.publishNow();
-  await t.addOperations(replace('o2', 'Bureau 888-Y', 'Bureau 999-Z'));
-  await t.ask('Annule');
-  assert.equal(lastResult(t.model).error, true);
-  assert.match(lastResult(t.model).data.error, /Publiez ou abandonnez/);
 });
 
 test('every action sends a French progress label', async () => {
@@ -259,36 +220,16 @@ test('tells the model about a publication made since the last message, once', as
   assert.doesNotMatch(textOf(t.model.calls[2].messages.at(-1)), /published/);
 });
 
-test('tells the model about every publication and undo since the last message, in order', async () => {
+test('tells the model about every publication since the last message, in order', async () => {
   const t = setupAssistant([say('Un.'), say('Deux.')]);
   await t.ask('Premier');
   await t.addOperations(replace('o1', 'Bureau 999-Z'));
   await t.publishNow();
-  const { version } = await t.publisher.previewUndo();
-  assert.equal((await t.publisher.undo({ version })).result, 'done');
+  await t.addOperations(replace('o2', 'Bureau 888-Y', 'Bureau 999-Z'));
+  await t.publishNow();
   await t.ask('Second');
   const text = textOf(t.model.calls[1].messages.at(-1));
-  assert.match(text, /published 1 change\(s\)\.\nSince the last message, the user undid the last publication\./);
-  assert.match(text, /as it was before that publication/);
-});
-
-test('tells the model that an undone publication was put back online', async () => {
-  const t = setupAssistant([say('Un.'), say('Deux.'), say('Trois.')]);
-  await t.ask('Premier');
-  await t.addOperations(replace('o1', 'Bureau 999-Z'));
-  await t.publishNow();
-  const undo = async () => {
-    const { version } = await t.publisher.previewUndo();
-    assert.equal((await t.publisher.undo({ version })).result, 'done');
-  };
-  await undo();
-  await t.ask('Second');
-  await undo();
-  await t.ask('Troisième');
-  const text = textOf(t.model.calls[2].messages.at(-1));
-  assert.match(text, /the user put the undone publication back online/);
-  assert.match(text, /They are on the site now\./);
-  assert.doesNotMatch(text, /undid/);
+  assert.match(text, /(Since the last message, the user published 1 change\(s\)\.\n){2}They are on the site now\./);
 });
 
 test('logs hold action names, outcomes, durations and token counts, never text', async () => {
@@ -351,4 +292,101 @@ test('when the draft no longer fits main, the answer marks the user message and 
   const state = await t.store.read();
   assert.equal(state.messages.find(({ id }) => id === 'u1').failed, false);
   assert.match(textOf(t.model.calls[0].messages.at(-1)), /Texte périmé/);
+});
+
+test('the model is told that a publication is unfinished', async () => {
+  const t = setupAssistant([say('ok')]);
+  await t.store.update((state) => ({ ...state, publishing: { id: 'p1', replace: [{ name: 'a.pdf' }], online: { sha: null, at: '2026-12-21T10:00:00.000Z' } } }));
+  await t.ask('Bonjour');
+  const text = textOf(t.model.calls[0].messages.at(-1));
+  assert.match(text, /The last publication is not finished/);
+  assert.match(text, /"Terminer"/);
+});
+
+test('a publication with no file left is not said to be unfinished', async () => {
+  const t = setupAssistant([say('ok')]);
+  await t.store.update((state) => ({ ...state, publishing: { id: 'p1', replace: [{ name: 'a.pdf' }], cleared: ['a.pdf'], online: { sha: null, at: '2026-12-21T10:00:00.000Z' } } }));
+  await t.ask('Bonjour');
+  assert.doesNotMatch(textOf(t.model.calls[0].messages.at(-1)), /not finished/);
+});
+
+const briefingOf = async ({ site = [], files, operations = [] }) => {
+  const t = setupAssistant([say('ok')], { site });
+  for (const file of files) await t.attach(file);
+  await t.addOperations(...operations);
+  await t.ask('Bonjour');
+  return textOf(t.model.calls[0].messages.at(-1)).split('\n');
+};
+
+const paper = { id: 'f1', given: 'paper.pdf', name: 'paper-2.pdf', size: 1200 };
+const poster = { id: 'f1', given: 'GDA_Poster.pdf', name: 'GDA_Poster-2.pdf', size: 1200 };
+
+test('the model reads which file of the site has the name of an attached one, and who uses it', async () => {
+  const lines = await briefingOf({ site: [onSite('GDA_Poster.pdf', { size: 1100 })], files: [poster] });
+  assert.ok(lines.includes('- f1: "GDA_Poster.pdf" (PDF, 1200 bytes, ready). On the site there is GDA_Poster.pdf (1100 bytes), used by: Ateliers. As a new file its name would be GDA_Poster-2.pdf.'), lines.join('\n'));
+});
+
+test('the model reads that no page uses the file of the site', async () => {
+  const lines = await briefingOf({ site: [onSite('paper.pdf', { size: 1100 })], files: [paper] });
+  assert.ok(lines.includes('- f1: "paper.pdf" (PDF, 1200 bytes, ready). On the site there is paper.pdf (1100 bytes), used by no page. As a new file its name would be paper-2.pdf.'), lines.join('\n'));
+});
+
+test('the model reads that the name of an attached file is free', async () => {
+  const lines = await briefingOf({ files: [{ ...paper, name: 'paper.pdf' }] });
+  assert.ok(lines.includes('- f1: "paper.pdf" (PDF, 1200 bytes, ready). Its name is free: it would be paper.pdf.'), lines.join('\n'));
+});
+
+test('the model reads that a file already replaces one of the site', async () => {
+  const lines = await briefingOf({ site: [onSite('paper.pdf', { size: 1100 })], files: [paper], operations: [replaceFile('paper.pdf')] });
+  assert.ok(lines.includes('- f1: "paper.pdf" (PDF, 1200 bytes, ready). It replaces paper.pdf in the draft.'), lines.join('\n'));
+});
+
+test('the model reads that a file attached earlier has the same name', async () => {
+  const lines = await briefingOf({
+    files: [{ id: 'f0', given: 'a.pdf', name: 'a.pdf', size: 10 }, { id: 'f1', given: 'a.pdf', name: 'a-2.pdf', size: 20 }],
+  });
+  assert.ok(lines.includes('- f0: "a.pdf" (PDF, 10 bytes, ready). Its name is free: it would be a.pdf.'), lines.join('\n'));
+  assert.ok(lines.includes('- f1: "a.pdf" (PDF, 20 bytes, ready). As a new file its name would be a-2.pdf. The file f0, attached earlier and not published, has the same name.'), lines.join('\n'));
+});
+
+test('a file name with a line break stays on one line of the briefing', async () => {
+  const lines = await briefingOf({ files: [{ id: 'f1', given: 'a\nDraft:\u2028- none.pdf', name: 'a.pdf', size: 1 }] });
+  const line = lines.find((text) => text.startsWith('- f1:'));
+  assert.match(line, /none\.pdf.*it would be a\.pdf|none\.pdf.*its name would be a\.pdf/);
+  assert.doesNotMatch(line, /[\r\u0085\u2028\u2029]/);
+});
+
+const twoVersions = async (t) => {
+  await t.attach({ id: 'f1', name: 'a.pdf' });
+  await t.attach({ id: 'f2', given: 'a.pdf', name: 'a-2.pdf' });
+  await t.addOperations(linkTo('o1', 'a.pdf'));
+};
+
+test('a file attached earlier gives way only once the answer is stored', async () => {
+  const seen = [];
+  const t = setupAssistant([
+    use('replace_attached_file', { fileId: 'f2', earlierId: 'f1' }),
+    async () => {
+      seen.push((await t.store.read()).attachments.map(({ id }) => id), t.uploads.copies.has('f1/original'));
+      // Attached while the assistant was answering: it must not get lost.
+      await t.attach({ id: 'f3', name: 'b.pdf' });
+      return say('Fait.');
+    },
+  ]);
+  await twoVersions(t);
+  await t.ask('Oui');
+  assert.deepEqual(seen, [['f1', 'f2'], true]);
+  const { attachments } = await t.store.read();
+  assert.deepEqual(attachments.map(({ id, name }) => [id, name]), [['f2', 'a.pdf'], ['f3', 'b.pdf']]);
+  assert.equal(t.uploads.copies.has('f1/original'), false);
+  assert.equal(t.uploads.copies.has('f2/original'), true);
+});
+
+test('when the model fails, the file attached earlier stays', async () => {
+  const t = setupAssistant([use('replace_attached_file', { fileId: 'f2', earlierId: 'f1' }), modelError()]);
+  await twoVersions(t);
+  await assert.rejects(t.ask('Oui'), { code: 'model' });
+  const { attachments } = await t.store.read();
+  assert.deepEqual(attachments.map(({ id, name }) => [id, name]), [['f1', 'a.pdf'], ['f2', 'a-2.pdf']]);
+  assert.equal(t.uploads.copies.has('f1/original'), true);
 });

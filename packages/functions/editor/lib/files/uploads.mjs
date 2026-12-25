@@ -28,12 +28,15 @@ const failure = (code, message, extra = {}) => Object.assign(new Error(message),
 const refused = (reason) => failure('refused', reason, { reason })
 const incomplete = () => failure('incomplete', 'the file did not arrive complete')
 
+// What the user knows the file by: the last part of what was sent. macOS sends accented letters as two characters.
+const givenName = (name) => Array.from(String(name).split(/[\\/]/).pop().normalize('NFC')).slice(0, 255).join('')
+
 const originalKey = (id) => `files/${id}/original`
 const photoKey = (id) => `files/${id}/photo.jpg`
 
 const missingObject = (error) => ['NoSuchKey', 'NotFound'].includes(error?.name)
 
-export const makeUploads = ({ client, bucket, store, siteFiles, formerNames }) => {
+export const makeUploads = ({ client, bucket, store, siteFiles }) => {
   const find = async (id) => {
     const attachment = (await store.read()).attachments.find((a) => a.id === id)
     if (!attachment) throw failure('unknown', 'no such file')
@@ -114,12 +117,17 @@ export const makeUploads = ({ client, bucket, store, siteFiles, formerNames }) =
     }
   }
 
+  // The private objects only: the attached file stays in the list.
+  const deleteCopies = async (id) => {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: originalKey(id) }))
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: photoKey(id) }))
+  }
+
   const remove = async (id) => {
     const attachment = (await store.read()).attachments.find((a) => a.id === id)
     if (!attachment) return
     if (attachment.status !== 'ready') await abort(attachment)
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: originalKey(id) }))
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: photoKey(id) }))
+    await deleteCopies(id)
     await store.update((state) => ({ ...state, attachments: state.attachments.filter((a) => a.id !== id) }))
   }
 
@@ -142,11 +150,10 @@ export const makeUploads = ({ client, bucket, store, siteFiles, formerNames }) =
         new CreateMultipartUploadCommand({ Bucket: bucket, Key: originalKey(id), ContentType: type.contentType }),
       )
       const onSite = (await siteFiles.list()).map((file) => file.name)
-      const former = await formerNames()
       let chosen
       await store.update((state) => {
-        chosen = freeName(name, [...onSite, ...former, ...state.attachments.map((a) => a.name)])
-        const attachment = { id, name: chosen, type: type.label, size, photoSize, uploadId, status: 'uploading' }
+        chosen = freeName(name, [...onSite, ...state.attachments.map((a) => a.name)])
+        const attachment = { id, given: givenName(name), name: chosen, type: type.label, size, photoSize, uploadId, status: 'uploading' }
         return { ...state, attachments: [...state.attachments, attachment] }
       })
 
@@ -241,6 +248,7 @@ export const makeUploads = ({ client, bucket, store, siteFiles, formerNames }) =
     },
 
     remove,
+    deleteCopies,
 
     // A short-lived link to show a private copy in the panel before it is published.
     // It is dated from the start of the window, so it lasts one window longer: whenever it is

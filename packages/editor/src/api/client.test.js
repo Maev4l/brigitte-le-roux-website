@@ -80,7 +80,7 @@ test('a stream that stops without an end throws cut; a refused connection throws
 
 test('an error event and a JSON error both throw their code', async () => {
   const ev = vi.fn(async () => sse([frame('error', { code: 'stale' })]))
-  await expect(makeApi({ auth, fetch: ev }).undo({ version: 'v' }, () => {})).rejects.toMatchObject({ code: 'stale' })
+  await expect(makeApi({ auth, fetch: ev }).publish({ version: 'v' }, () => {})).rejects.toMatchObject({ code: 'stale' })
   const http = vi.fn(async () => json({ code: 'session' }, 401))
   await expect(makeApi({ auth, fetch: http }).state()).rejects.toMatchObject({ code: 'session' })
   const refused = vi.fn(async () => json({ code: 'refused', reason: 'Non.' }, 422))
@@ -90,8 +90,6 @@ test('an error event and a JSON error both throw their code', async () => {
 test('the routes of the contract', async () => {
   const fetch = vi.fn(async () => json({ links: [], parts: [], status: 'updated', ...state }))
   const api = makeApi({ auth, fetch })
-  await api.previewUndo()
-  await api.cancelUndo()
   await api.completeFile('f1')
   await api.deleteFile('f1')
   await api.fileLinks('f1', [1, 2])
@@ -99,8 +97,6 @@ test('the routes of the contract', async () => {
   await api.fileMissing('f1')
   await api.deployment()
   expect(fetch.mock.calls.map(([u, i]) => `${i.method ?? 'GET'} ${u}`)).toEqual([
-    'POST /api/undo/preview',
-    'DELETE /api/undo/preview',
     'POST /api/files/f1/complete',
     'DELETE /api/files/f1',
     'GET /api/files/f1/links?parts=1,2',
@@ -152,5 +148,12 @@ test('the settings are read and saved on their own route', async () => {
   expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
     ['/api/settings', 'GET', undefined],
     ['/api/settings', 'POST', '{"enter":"send"}'],
+  ])
+})
+
+test('the calls of the page: a publication can be made, and nothing takes it back', () => {
+  expect(Object.keys(makeApi({ auth })).sort()).toEqual([
+    'completeFile', 'deleteFile', 'deployment', 'discard', 'fileLinks', 'fileMissing', 'publish', 'retry',
+    'saveSettings', 'sendMessage', 'settings', 'startFile', 'state',
   ])
 })

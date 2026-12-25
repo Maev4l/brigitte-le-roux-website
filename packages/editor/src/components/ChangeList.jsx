@@ -12,12 +12,14 @@ const Segment = ({ part }) => {
 const Change = ({ change, page }) => (
   <>
     {change.label && <p className="lang what">{change.label}</p>}
-    {change.photo ? (
-      <PhotoChange photo={change.photo} page={page} />
-    ) : (
+    {/* A replaced picture is said in words too; the photo of a page has no text of its own. */}
+    {(!change.photo || change.segments.length > 0) && (
       <p>{change.segments.map((part, i) => <Segment key={i} part={part} />)}</p>
     )}
+    {/* A picture of a file is named by the file, the photo of a page by its page. */}
+    {change.photo && <PhotoChange photo={change.photo} name={change.photo.name ?? page} />}
     {change.picture && <Picture url={change.picture.url} alt={change.picture.name} />}
+    {change.facts?.map((fact) => <p className="fact" key={fact}>{fact}</p>)}
   </>
 )
 

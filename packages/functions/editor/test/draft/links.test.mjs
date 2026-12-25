@@ -22,6 +22,10 @@ test('missing pages and files are refused', () => {
   for (const href of ['/livres/absent/', '/data/absent.pdf', 'https://brigitte-le-roux.com/data/absent.pdf', 'livres/', '/en/bureau/']) refused(href);
 });
 
+test('a full address that cannot be read is refused', () => {
+  for (const href of ['https://', 'http://[x']) refused(href);
+});
+
 test('linksIn finds the links of a page, in HTML, Markdown and link fields', () => {
   const source = snapshot.files.get('packages/website/content/pages/livres.fr.md').source;
   const links = linksIn(source);

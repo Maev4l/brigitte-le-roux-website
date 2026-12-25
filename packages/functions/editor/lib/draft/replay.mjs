@@ -5,7 +5,7 @@ import { makeRules } from '../../../../website/src/content/rules.mjs';
 import { z } from 'zod';
 import { checkAddress, checkHtml, checkMarkdown, markdownAddresses, tagsIn } from './html.mjs';
 import { addressesOf, checkLink, fieldAddresses, linksIn, textsOf } from './links.mjs';
-import { execute, filesNamedBy, prepare, sourceOf } from './operations.mjs';
+import { execute, fileStatesOf, filesNamedBy, prepare, sourceOf, sourcesOf } from './operations.mjs';
 
 const { pageSchema, identitySchema, stringsSchema } = makeRules(z);
 
@@ -50,10 +50,16 @@ const checkAdded = (path, before, after, context) => {
   for (const href of linksIn(after, path)) if (!old.has(href)) checkLink(href, context);
 };
 
-const contextFor = (files, context, operation) => ({
-  addresses: addressesOf({ files }),
+// Each operation sees what the ones applied before it did to files of the site.
+const contextAfter = (context, applied) => ({
   siteFiles: new Set(context.siteFiles ?? []),
   attachments: new Map(context.attachments ?? []),
+  ...fileStatesOf(applied),
+});
+
+const contextFor = (files, context, operation) => ({
+  ...context,
+  addresses: addressesOf({ files }),
   extraFiles: filesNamedBy(operation, context),
 });
 
@@ -76,19 +82,21 @@ const step = (working, operation, context) => {
   }
 };
 
-const start = (snapshot) => new Map([...snapshot.files].map(([path, file]) => [path, sourceOf(file)]));
+const start = (snapshot) => sourcesOf(snapshot.files);
 
 const run = (snapshot, operations, context) => {
   const working = start(snapshot);
   const failed = [];
+  const applied = [];
   for (const operation of operations) {
     try {
-      for (const [path, source] of step(working, operation, context)) working.set(path, source);
+      for (const [path, source] of step(working, operation, contextAfter(context, applied))) working.set(path, source);
+      applied.push(operation);
     } catch (error) {
       failed.push({ operation, error });
     }
   }
-  return { working, failed };
+  return { working, failed, applied };
 };
 
 const changedFiles = (snapshot, working) => {
@@ -103,11 +111,11 @@ export const replay = (snapshot, operations, context) => {
 };
 
 export const apply = (snapshot, operations, operation, context) => {
-  const { working } = run(snapshot, operations, context);
+  const { working, applied } = run(snapshot, operations, context);
   const prepared = prepare(operation, { files: working });
   if (operations.some(({ id }) => id === prepared.id)) throw new EditError('duplicate-operation', `The operation ${prepared.id} already exists.`);
   const next = [...operations, prepared];
-  for (const [path, source] of step(working, prepared, context)) working.set(path, source);
+  for (const [path, source] of step(working, prepared, contextAfter(context, applied))) working.set(path, source);
   return { operations: next, files: changedFiles(snapshot, working) };
 };
 

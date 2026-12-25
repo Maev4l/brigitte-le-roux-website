@@ -23,7 +23,7 @@ test('S9: every route under /api/ but health needs a valid session', async () =>
     t.issuer.forged(),
   ]
   const routes = t.app.routes.filter(({ path, method }) => path.startsWith('/api/') && path !== '/api/health' && method !== 'ALL')
-  assert.ok(routes.length >= 14, `only ${routes.length} routes found`)
+  assert.ok(routes.length >= 13, `only ${routes.length} routes found`)
   for (const { method, path } of routes) {
     for (const token of bad) {
       const res = await t.app.request(PATHS(path), {
@@ -275,21 +275,18 @@ test('publish with the version of the panel streams to state; a wrong version gi
   assert.equal(done.data.panel.kind, 'published')
 })
 
-test('the undo preview, its cancel and the discard answer with the state view', async () => {
+test('the discard answers with the state view', async () => {
   const t = setupApp()
-  assert.equal((await t.call('POST', '/api/undo/preview', {})).status, 422)
-  assert.equal((await t.call('DELETE', '/api/undo/preview', {})).status, 200)
   const res = await t.call('POST', '/api/discard', {})
   assert.equal(res.status, 200)
   assert.deepEqual((await res.json()).messages, [])
 })
 
-test('undo without anything to undo ends the stream with refused and its reason', async () => {
+test('there is no route to undo', async () => {
   const t = setupApp()
-  const last = (await text(await t.call('POST', '/api/undo', { version: 'x' }))).at(-1)
-  assert.equal(last.event, 'error')
-  assert.equal(last.data.code, 'refused')
-  assert.match(last.data.reason, /aucune publication/)
+  for (const [method, path] of [['POST', '/api/undo'], ['POST', '/api/undo/preview'], ['DELETE', '/api/undo/preview']]) {
+    assert.equal((await t.call(method, path, {})).status, 404, `${method} ${path}`)
+  }
 })
 
 test('file routes pass through to the uploads', async () => {
@@ -427,4 +424,19 @@ test('starting the conversation again keeps the setting', async () => {
   await settingsOf(t, 'user1').post({ enter: 'send' })
   assert.equal((await t.call('POST', '/api/discard', {})).status, 200)
   assert.deepEqual(await settingsOf(t, 'user1').get(), { enter: 'send' })
+})
+
+test("UI-2: a file keeps the name of the user's computer, before and after sending", async () => {
+  const t = setupApp([say('Reçu.')])
+  await t.store.update((state) => ({
+    ...state,
+    attachments: [{ id: 'f1', given: 'paper.pdf', name: 'paper-2.pdf', type: 'PDF', size: 10, photoSize: null, uploadId: 'u', status: 'ready' }],
+  }))
+  assert.equal((await (await t.call('GET', '/api/state')).json()).attachments[0].name, 'paper.pdf')
+
+  const res = await t.call('POST', '/api/messages', { clientId: 'c-given', text: 'Voici', fileIds: ['f1'] })
+  const last = parseEvents(await res.text()).at(-1)
+  assert.equal(last.data.messages[0].files[0].name, 'paper.pdf')
+  // The free name is still what the file would be called on the site.
+  assert.equal((await t.store.read()).attachments[0].name, 'paper-2.pdf')
 })

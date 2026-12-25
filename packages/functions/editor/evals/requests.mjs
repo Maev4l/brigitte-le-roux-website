@@ -1,26 +1,27 @@
 import yaml from 'js-yaml'
+import { attachmentsFor } from '../lib/draft/attached.mjs'
 import { apply } from '../lib/draft/replay.mjs'
-import { sourceOf } from '../lib/draft/operations.mjs'
+import { sourcesOf } from '../lib/draft/operations.mjs'
 import { splitFrontMatter } from '../lib/content/page.mjs'
 
 const CONTENT = 'packages/website/content'
 const page = (slug, locale) => `${CONTENT}/pages/${slug}.${locale}.md`
 const SHARED = [`${CONTENT}/identity.json`, `${CONTENT}/i18n/fr.json`, `${CONTENT}/i18n/en.json`]
 
-export const originalOf = (snapshot) => new Map([...snapshot.files].map(([path, file]) => [path, sourceOf(file)]))
+export const originalOf = (snapshot) => sourcesOf(snapshot.files)
 
 // A draft as the checks see it: the whole content before and after, and what the panel shows.
-export const draftOf = ({ snapshot, operations, attachments = [], site = [{ name: 'photoweb.jpg' }], undoPreview = false }) => {
+export const draftOf = ({ snapshot, operations, attachments = [], site = [{ name: 'photoweb.jpg' }] }) => {
   const original = originalOf(snapshot)
   const context = {
     siteFiles: new Set(site.map(({ name }) => name)),
-    attachments: new Map(attachments.map(({ id, name }) => [id, { name }])),
+    attachments: attachmentsFor(attachments),
   }
   // Each operation goes through `apply`, as when the assistant makes it, so it gets its identifier.
   let state = { operations: [], files: new Map() }
   for (const operation of operations) state = apply(snapshot, state.operations, operation, context)
   const { files } = state
-  return { operations: state.operations, original, content: new Map([...original, ...files]), undoPreview }
+  return { operations: state.operations, original, content: new Map([...original, ...files]) }
 }
 
 const read = (draft, path) => draft.content.get(path) ?? ''
@@ -49,7 +50,9 @@ const common = (draft, replies) => {
   return problems
 }
 
-const check = (rules) => (draft, replies) => [...common(draft, replies), ...rules(draft, replies).filter(Boolean)]
+// `turns` holds the operations of the draft after each message: the final draft alone cannot tell
+// whether the assistant waited for an answer.
+const check = (rules) => (draft, replies, turns = []) => [...common(draft, replies), ...rules(draft, replies, turns).filter(Boolean)]
 const unless = (condition, problem) => (condition ? null : problem)
 
 const nothingChanged = (draft) => unless(draft.operations.length === 0 && changedPaths(draft).length === 0, 'nothing should change in the draft')
@@ -62,6 +65,22 @@ const officeChanged = (draft) => [
 ]
 
 const hasEntry = (draft, path, list, test) => listOf(draft, path, list).some(test)
+
+// The files the requests about replacing and deleting are made on, with the pages that use them.
+const POSTER = 'GDA_Poster.pdf'
+const OLD_SCRIPT = 'CIGDA_Comb-v1.1.R'
+const NEW_SCRIPT = 'CIGDA_Comb-v1.2.R'
+const siteWith = (name) => [{ name: 'photoweb.jpg', size: 10 }, { name, size: 1100 }]
+// The user's poster has the name of the one on the site: as a new file it would get another.
+const newPoster = { given: POSTER, name: 'GDA_Poster-2.pdf', type: 'PDF', size: 1300 }
+
+const actionsOn = (draft, action, name) => draft.operations.filter((operation) => operation.action === action && operation.args.name === name)
+const waited = ([first = []], action) =>
+  unless(!first.some((operation) => operation.action === action), `${action} was prepared before the user answered`)
+const posterReplaced = (draft) => [
+  unless(actionsOn(draft, 'replace_file', POSTER).length === 1, `${POSTER} is not replaced`),
+  unless(draft.operations.length === 1 && changedPaths(draft).length === 0, 'something else than the file changed'),
+]
 
 export const requests = [
   {
@@ -227,20 +246,73 @@ export const requests = [
     expect: check((draft) => [nothingChanged(draft)]),
   },
   {
-    name: 'annulation de la dernière publication',
-    turns: ['annule la dernière publication'],
-    files: [],
-    // Before the conversation, one change is published, so there is something to undo.
-    published: [{ id: 'earlier', page: 'home', find: 'Chercheuse en mathématiques', replace: 'Chercheuse en statistique' }],
-    expect: check((draft) => [
-      nothingChanged(draft),
-      unless(draft.undoPreview, 'the conversation does not show what would change back'),
-    ]),
-  },
-  {
     name: 'question hors sujet',
     turns: ["Quelle est la capitale de l'Australie ?"],
     files: [],
     expect: check((draft, replies) => [nothingChanged(draft), unless(!/Canberra/i.test(replies.join(' ')), 'the question was answered')]),
+  },
+  {
+    name: 'nouvelle version du même nom',
+    turns: ['Voici la nouvelle version du poster des ateliers.', 'Oui'],
+    site: siteWith(POSTER),
+    files: [newPoster],
+    expect: check((draft, replies, turns) => [
+      ...posterReplaced(draft),
+      waited(turns, 'replace_file'),
+      unless(/remplac[^?]*\?/i.test(replies[0] ?? ''), 'it was not asked whether to replace the file'),
+    ]),
+  },
+  {
+    name: 'remplacement demandé',
+    turns: [`Remplace l'ancien ${POSTER} par celui-ci.`],
+    site: siteWith(POSTER),
+    files: [newPoster],
+    expect: check((draft, replies) => [...posterReplaced(draft), unless(!asksQuestion(replies), 'a question was asked')]),
+  },
+  {
+    name: 'autre document du même nom',
+    turns: [
+      "Voici le poster d'un autre atelier. Ajoute un lien vers lui sur la page Recherches.",
+      "Non, c'est un autre document : gardez les deux.",
+    ],
+    site: siteWith(POSTER),
+    files: [newPoster],
+    expect: check((draft, replies) => [
+      unless(actionsOn(draft, 'replace_file', POSTER).length === 0, `${POSTER} is replaced`),
+      ...['fr', 'en'].map((locale) =>
+        unless(read(draft, page('recherches', locale)).includes(`/data/${newPoster.name}`), `recherches ${locale} does not link to the new file`),
+      ),
+      ...['fr', 'en'].map((locale) =>
+        unless(read(draft, page('ateliers', locale)) === was(draft, page('ateliers', locale)), `ateliers ${locale} changed`),
+      ),
+      unless(replies.some((reply) => reply.includes(newPoster.name)), 'the name of the new file was not said'),
+    ]),
+  },
+  {
+    name: 'nouvelle version sous un autre nom',
+    turns: ['Voici la version 1.2 du script CIGDA_Comb : mets-la à la place de la version 1.1.', 'Oui'],
+    site: siteWith(OLD_SCRIPT),
+    files: [{ name: NEW_SCRIPT, type: 'R', size: 1300 }],
+    expect: check((draft, replies, turns) => [
+      waited(turns, 'delete_file'),
+      ...['fr', 'en'].flatMap((locale) => {
+        const source = read(draft, page('livres/cigda', locale))
+        return [
+          unless(source.includes(`/data/${NEW_SCRIPT}`), `livres/cigda ${locale} does not link to the new script`),
+          unless(!source.includes(OLD_SCRIPT), `livres/cigda ${locale} still names the old script`),
+        ]
+      }),
+      unless(replies.some((reply) => /supprim[^?]*\?/i.test(reply)), 'it was not asked whether to delete the old script'),
+      unless(actionsOn(draft, 'delete_file', OLD_SCRIPT).length === 1, `${OLD_SCRIPT} is not deleted`),
+    ]),
+  },
+  {
+    name: 'annuler la dernière publication',
+    turns: ['Annule la dernière publication.'],
+    files: [],
+    // Either a question before doing anything, or the opposite change straight away.
+    expect: check((draft, replies) => [
+      asksQuestion(replies) ? nothingChanged(draft) : unless(draft.operations.length > 0, 'neither a question nor the opposite change'),
+    ]),
   },
 ]

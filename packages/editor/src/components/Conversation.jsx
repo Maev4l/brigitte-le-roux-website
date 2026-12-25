@@ -88,7 +88,7 @@ export const Conversation = ({ state, progress, working, onRetry, block }) => {
     moment.current = now
     if (goesToEnd(before, now) || atEnd.current) toEnd()
     else stay()
-    if (focusesTitle(before, now, document.activeElement?.id === 'message')) setTakesFocus((n) => n + 1)
+    if (focusesTitle(before, now)) setTakesFocus((n) => n + 1)
   }, [state, progress, working])
 
   // A publication is told by its own button, not as the assistant working.

@@ -5,7 +5,7 @@ import { Block } from './Block.jsx'
 import { states } from '../dev/states/index.js'
 import { emptyState } from '../dev/states/home.js'
 
-const noActions = () => ({ publish: vi.fn(), discard: vi.fn(), previewUndo: vi.fn(), cancelUndo: vi.fn(), undo: vi.fn() })
+const noActions = () => ({ publish: vi.fn(), discard: vi.fn() })
 const change = (extra = {}) => ({
   id: 'c1', kind: 'text', label: '', photo: null,
   segments: [{ op: 'same', text: 'Bureau ' }, { op: 'del', text: '731-E' }, { op: 'ins', text: '812-B' }],
@@ -53,7 +53,7 @@ test('UI-9: del and ins carry a hidden word and ins has more than colour', () =>
 
 test('UI-10: every development state has at most one go button, in the foot', () => {
   const withPanel = states.filter((s) => s.props.state?.panel)
-  expect(withPanel.map((s) => s.id)).toEqual(expect.arrayContaining(['pret', 'pret-long', 'photo', 'fichiers', 'publication', 'publication-longue', 'publie', 'publie-a-jour', 'publie-echec-site', 'annulation', 'erreur', 'verifier', 'abandonner', 'annulation-echec', 'annule', 'retablissement', 'retabli', 'publie-puis-demande']))
+  expect(withPanel.map((s) => s.id)).toEqual(expect.arrayContaining(['pret', 'pret-long', 'photo', 'fichiers', 'publication', 'publication-longue', 'publie', 'publie-a-jour', 'publie-echec-site', 'erreur', 'verifier', 'abandonner', 'publie-puis-demande']))
   for (const s of withPanel) {
     const { unmount, container } = render(<Block state={s.props.state} placing={s.props.placing ?? null} deployment={s.props.deployment ?? null} actions={noActions()} initialConfirm={s.props.confirming} />)
     const go = container.querySelectorAll('.btn.go')
@@ -98,45 +98,53 @@ test('UI-12: placing a large file shows its progress', () => {
   expect(line.closest('[role="status"], [aria-live]')).toBeNull()
 })
 
-const published = (canUndo = true) => panelOf({ kind: 'published', publication: { id: 'p', at: 'now', kind: 'publish', canUndo } })
+// A conversation stored by an earlier version still says of what kind a publication was.
+const published = (publication = {}) => panelOf({ kind: 'published', publication: { id: 'p', at: 'now', ...publication } })
+const NOTE = "Si l'ancienne version apparaît encore, attendez un peu et actualisez la page."
 
-test('UI-13: published, with the state of the site', () => {
-  const { rerender } = render(<Block state={{ ...emptyState, panel: published() }} deployment="updating" actions={noActions()} />)
-  expect(screen.getByRole('heading', { name: /Publié/ })).toBeInTheDocument()
+test.each([
+  ['', {}],
+  [', also when stored by the earlier version', { kind: 'publish', canUndo: true }],
+])('UI-10: the result says how much, and offers only to see the site%s', (_, publication) => {
+  const { container } = render(<Block state={{ ...emptyState, panel: published(publication) }} deployment="updated" actions={noActions()} />)
+  expect(screen.getByRole('heading', { name: 'Publié' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('6 changements sur 2 pages. Le site est à jour.')
+  const link = screen.getByRole('link', { name: 'Voir le site' })
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link).toHaveClass('btn', 'dark')
+  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(screen.queryByText(/annuler|rétablir/i)).toBeNull()
+  expect(screen.queryByRole('list')).toBeNull()
+  expect(container.querySelector('.page')).toBeNull()
+  expect(container.querySelector('.tick')).toHaveAttribute('aria-hidden', 'true')
+})
+
+test('UI-12: the note speaks of the earlier version', () => {
+  show(published())
+  expect(screen.getByText(NOTE)).toBeInTheDocument()
+})
+
+test('the result follows the state of the site', () => {
+  const block = (deployment) => <Block state={{ ...emptyState, panel: published() }} deployment={deployment} actions={noActions()} />
+  const { rerender } = render(block('updating'))
   expect(screen.getByText('6 changements sur 2 pages. Le site sera à jour dans une minute environ.')).toBeInTheDocument()
-  expect(screen.getByText("Si l'ancien texte apparaît encore, attendez un peu et actualisez la page.")).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Voir le site' })).toHaveAttribute('target', '_blank')
-  expect(screen.getByRole('button', { name: 'Annuler cette publication' })).toBeInTheDocument()
-  rerender(<Block state={{ ...emptyState, panel: published() }} deployment="updated" actions={noActions()} />)
-  expect(screen.getByText('6 changements sur 2 pages. Le site est à jour.')).toBeInTheDocument()
-  rerender(<Block state={{ ...emptyState, panel: published() }} deployment="failed" actions={noActions()} />)
+  rerender(block('failed'))
   expect(screen.getByRole('alert')).toHaveTextContent("La mise à jour du site n'a pas abouti. Il montre encore la version précédente. Contactez le responsable du site.")
+  expect(screen.queryByText(NOTE)).toBeNull()
   expect(document.querySelector('.tick')).toBeNull()
 })
 
-test('UI-13: an unknown deployment is shown as updating', () => {
+test('an unknown deployment is shown as updating', () => {
   show(published())
   expect(screen.getByText('6 changements sur 2 pages. Le site sera à jour dans une minute environ.')).toBeInTheDocument()
   expect(document.querySelector('.tick')).not.toBeNull()
-  expect(screen.getByText(/Si l'ancien texte apparaît encore/)).toBeInTheDocument()
+  expect(screen.getByText(NOTE)).toBeInTheDocument()
 })
 
-test('UI-13: no undo when it cannot be undone, and the button previews the undo', async () => {
-  const { unmount } = render(<Block state={{ ...emptyState, panel: published(false) }} actions={noActions()} />)
-  expect(screen.queryByRole('button', { name: 'Annuler cette publication' })).toBeNull()
-  unmount()
-  const actions = show(published())
-  await userEvent.click(screen.getByRole('button', { name: 'Annuler cette publication' }))
-  expect(actions.previewUndo).toHaveBeenCalledTimes(1)
-})
-
-test('UI-14: the undo panel', async () => {
-  const actions = show(panelOf({ kind: 'undo' }))
-  expect(screen.getByRole('heading', { name: 'Ce qui va revenir comme avant' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Annuler la publication' }))
-  expect(actions.undo).toHaveBeenCalledWith('v1')
-  await userEvent.click(screen.getByRole('button', { name: 'Ne rien changer' }))
-  expect(actions.cancelUndo).toHaveBeenCalledTimes(1)
+test('the result has nothing to act on, so no problem and no waiting is said there', () => {
+  show(published(), { problem: 'Une erreur est survenue. Réessayez dans un instant.', working: 'answer' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/Attendez la fin de la réponse/)).toBeNull()
 })
 
 test('UI-15: a failed publication keeps the list and offers Réessayer', async () => {
@@ -230,26 +238,9 @@ test('UI-15: on failure the list title still leads its pages', () => {
   expect(screen.getByRole('heading', { name: "Page d'accueil", level: 3 })).toBeInTheDocument()
 })
 
-test('UI-14: the undo state shows the publication reversed', () => {
-  const s = states.find((x) => x.id === 'annulation')
-  const { container } = render(<Block state={s.props.state} actions={noActions()} />)
-  expect(container.querySelector('del').textContent).toContain('812-B')
-  expect(container.querySelector('ins').textContent).toContain('731-E')
-})
-
-test('UI-12: the secondary action is disabled while working, publish and undo', () => {
-  const { unmount } = render(<Block state={{ ...emptyState, version: 'v1', panel: panelOf(), busy: { kind: 'publish', label: '' } }} actions={noActions()} />)
+test('UI-12: the secondary action is disabled while publishing', () => {
+  show(panelOf(), { busy: { kind: 'publish', label: '' } })
   expect(screen.getByRole('button', { name: 'Tout abandonner' })).toBeDisabled()
-  unmount()
-  render(<Block state={{ ...emptyState, version: 'v1', panel: panelOf({ kind: 'undo' }), busy: { kind: 'publish', label: '' } }} actions={noActions()} />)
-  expect(screen.getByRole('button', { name: 'Ne rien changer' })).toBeDisabled()
-})
-
-test('UI-10: a failed undo says so and offers Réessayer', async () => {
-  const actions = show(panelOf({ kind: 'undo', error: 'failed' }))
-  expect(screen.getByRole('heading', { name: "L'annulation n'a pas abouti" })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
-  expect(actions.undo).toHaveBeenCalledWith('v1')
 })
 
 test('the notice is a status, apart from the inserted-text colour', () => {
@@ -317,13 +308,6 @@ test('UI-12: an answer followed after a cut stream also makes Publier wait', () 
   expect(screen.getByText(WAIT)).toBeInTheDocument()
 })
 
-test('UI-12: the undo waits for the answer too', () => {
-  show(panelOf({ kind: 'undo' }), { working: 'answer' })
-  expect(screen.getByRole('button', { name: 'Annuler la publication' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Ne rien changer' })).toBeDisabled()
-  expect(screen.getByText("Attendez la fin de la réponse pour annuler la publication.")).toBeInTheDocument()
-})
-
 test('UI-12: no waiting note when nothing runs', () => {
   show(panelOf())
   expect(screen.queryByText(/Attendez la fin de la réponse/)).toBeNull()
@@ -337,20 +321,6 @@ test('a panel problem is an alert in the foot, above the button', () => {
   expect(alert.closest('.foot')).not.toBeNull()
   const go = screen.getByRole('button', { name: 'Publier' })
   expect(alert.compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-})
-
-test('a problem with the undo offer is shown above it once published', () => {
-  show(published(), { problem: 'Une erreur est survenue. Réessayez dans un instant.' })
-  const alert = screen.getByRole('alert')
-  const offer = screen.getByRole('button', { name: 'Annuler cette publication' })
-  expect(before(alert, offer)).toBe(true)
-})
-
-test('the undo offer waits while an answer runs', () => {
-  show(published(), { working: 'answer' })
-  const button = screen.getByRole('button', { name: 'Annuler cette publication' })
-  expect(button).toBeDisabled()
-  expect(button).toHaveAccessibleDescription('Attendez la fin de la réponse pour annuler cette publication.')
 })
 
 test('UI-11: after a discard that failed, focus stays in the panel', async () => {
@@ -399,7 +369,7 @@ test('the request to check again is just above Publier', () => {
 test.each([
   ['the list', panelOf(), /Ce qui va changer/],
   ['the failure', panelOf({ error: 'failed' }), /La publication n'a pas abouti/],
-  ['the result', panelOf({ kind: 'published', publication: { id: 'p', at: 'now', kind: 'publish', canUndo: true } }), /Publié/],
+  ['the result', published(), /Publié/],
 ])('the title gets the focus without scrolling: %s', (_, panel, name) => {
   const { rerender } = render(draw(panel, { takesFocus: 3 }))
   const title = screen.getByRole('heading', { name })
@@ -426,8 +396,7 @@ test('the red button comes first and there is never more than one', () => {
 })
 
 test('without a number of pages only the changes are counted', () => {
-  const published = panelOf({ kind: 'published', pageCount: null, pages: [], publication: { id: 'p', at: 'now', kind: 'publish', canUndo: false } })
-  render(draw(published, { deployment: 'updated' }))
+  render(draw({ ...published(), pageCount: null, pages: [] }, { deployment: 'updated' }))
   expect(screen.getByText('6 changements. Le site est à jour.')).toBeInTheDocument()
 })
 
@@ -437,18 +406,16 @@ test('the languages of a page are laid out together', () => {
   expect(home.querySelector('.langs').children).toHaveLength(2)
 })
 
-test.each([
-  ['publication', 'draft', 'publish', "La publication n'a pas abouti", 'Publication en cours…'],
-  ['undo', 'undo', 'undo', "L'annulation n'a pas abouti", 'Annulation en cours…'],
-])('while a failed %s is tried again, the old failure is not said', async (_, kind, action, title, label) => {
+test('while a failed publication is tried again, the old failure is not said', async () => {
+  const title = "La publication n'a pas abouti"
   let settle
   const actions = noActions()
-  actions[action] = vi.fn(() => new Promise((resolve) => { settle = resolve }))
-  const panel = panelOf({ kind, error: 'failed' })
+  actions.publish = vi.fn(() => new Promise((resolve) => { settle = resolve }))
+  const panel = panelOf({ error: 'failed' })
   const block = (takesFocus) => <Block state={{ ...emptyState, version: 'v1', panel }} actions={actions} takesFocus={takesFocus} />
   const { rerender } = render(block(0))
   fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
-  expect(screen.getByRole('button', { name: label })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Publication en cours…' })).toBeDisabled()
   expect(screen.queryByRole('heading', { name: title })).toBeNull()
   expect(screen.queryByText(/^Rien n'a changé sur le site/)).toBeNull()
   // Asked while the button still holds its attempt: the focus waits for the failure to be back.
@@ -458,68 +425,19 @@ test.each([
   expect(screen.getByText(/^Rien n'a changé sur le site/)).toBeInTheDocument()
 })
 
-test.each([
-  ['draft', 'Ce qui va changer', 'Publier', 'Tout abandonner', 'Publication en cours…', "La publication n'a pas abouti", 'Attendez la fin de la réponse pour publier.'],
-  ['undo', 'Ce qui va revenir comme avant', 'Annuler la publication', 'Ne rien changer', 'Annulation en cours…', "L'annulation n'a pas abouti", 'Attendez la fin de la réponse pour annuler la publication.'],
-  ['restore', 'Ce qui va être remis en ligne', 'Rétablir la publication', 'Ne rien changer', 'Rétablissement en cours…', "Le rétablissement n'a pas abouti", 'Attendez la fin de la réponse pour rétablir la publication.'],
-])('the words of the block to confirm: %s', (kind, title, go, quiet, running, failure, wait) => {
-  const block = (extra, props) => draw(panelOf({ kind, ...extra }), props)
+test('the words of the block to confirm', () => {
+  const block = (extra, props) => draw(panelOf(extra), props)
   const { rerender } = render(block())
-  expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: go })).toHaveClass('go')
-  expect(screen.getByRole('button', { name: quiet })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Ce qui va changer' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Publier' })).toHaveClass('go')
+  expect(screen.getByRole('button', { name: 'Tout abandonner' })).toBeInTheDocument()
   rerender(block({}, { working: 'answer' }))
-  expect(screen.getByText(wait)).toBeInTheDocument()
+  expect(screen.getByText(WAIT)).toBeInTheDocument()
   rerender(block({}, { working: 'publish' }))
-  expect(screen.getByRole('button', { name: running })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Publication en cours…' })).toBeDisabled()
   rerender(block({ error: 'failed' }))
-  expect(screen.getByRole('heading', { name: failure })).toHaveClass('err')
+  expect(screen.getByRole('heading', { name: "La publication n'a pas abouti" })).toHaveClass('err')
   expect(screen.getByRole('button', { name: 'Réessayer' })).toHaveClass('go')
-})
-
-test('a publication to restore is confirmed by the same action as an undo, or left alone', async () => {
-  const actions = show(panelOf({ kind: 'restore' }))
-  expect(screen.getByText('6 changements sur 2 pages.')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Rétablir la publication' }))
-  expect(actions.undo).toHaveBeenCalledWith('v1')
-  expect(actions.publish).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: 'Ne rien changer' }))
-  expect(actions.cancelUndo).toHaveBeenCalledTimes(1)
-})
-
-const resultOf = (kind, canUndo = true) => panelOf({ kind: 'published', pages: [], publication: { id: 'p', at: 'now', kind, canUndo } })
-
-test.each([
-  ['publish', 'Publié', 'Annuler cette publication', "Le site reviendra comme avant. Vous verrez d'abord ce qui change.", 'Attendez la fin de la réponse pour annuler cette publication.'],
-  ['undo', 'Publication annulée', 'Rétablir cette publication', "La publication sera remise en ligne. Vous verrez d'abord ce qui change.", 'Attendez la fin de la réponse pour rétablir cette publication.'],
-  ['restore', 'Publication rétablie', 'Annuler cette publication', "Le site reviendra comme avant. Vous verrez d'abord ce qui change.", 'Attendez la fin de la réponse pour annuler cette publication.'],
-])('the words of the result: %s', async (kind, title, button, note, wait) => {
-  const actions = noActions()
-  const block = (props) => draw(resultOf(kind), { actions, ...props })
-  const { container, rerender } = render(block())
-  expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-  expect(screen.getByText(note)).toBeInTheDocument()
-  expect(screen.getByRole('status')).toHaveTextContent('6 changements sur 2 pages.')
-  expect(container.querySelector('.btn.go')).toBeNull()
-  expect(screen.queryByRole('list')).toBeNull()
-  expect(container.querySelector('.page')).toBeNull()
-  // Side by side, the link first.
-  const link = screen.getByRole('link', { name: 'Voir le site' })
-  expect(link).toHaveClass('btn', 'dark')
-  expect(link.parentElement).toHaveClass('row')
-  expect(screen.getByRole('button', { name: button }).parentElement).toBe(link.parentElement)
-  expect(container.querySelector('.tick')).toHaveAttribute('aria-hidden', 'true')
-  await userEvent.click(screen.getByRole('button', { name: button }))
-  expect(actions.previewUndo).toHaveBeenCalledTimes(1)
-  rerender(block({ working: 'answer' }))
-  expect(screen.getByRole('button', { name: button })).toHaveAccessibleDescription(wait)
-})
-
-test('a result that can no longer be undone only leads to the site', () => {
-  render(draw(resultOf('undo', false)))
-  expect(screen.getByRole('link', { name: 'Voir le site' })).toBeInTheDocument()
-  expect(screen.queryByRole('button')).toBeNull()
-  expect(screen.queryByText(/La publication sera remise en ligne/)).toBeNull()
 })
 
 // Every case of the previews can be looked at in the development page.
@@ -528,4 +446,66 @@ test('UI-24: the state of the files has both photos, previews and files without 
   render(<Block state={state} actions={noActions()} />)
   expect(screen.getAllByRole('img')).toHaveLength(4)
   for (const kind of [/\(XLS,/, /\(ZIP,/, /\(Image, 12\sMo\)/]) expect(screen.getByText(kind)).toBeInTheDocument()
+})
+
+test('UI-11: a publication of files only is up to date at once', () => {
+  const files = panelOf({ kind: 'published', count: 1, pageCount: 0, pages: [], publication: { id: 'p', at: 'now' } })
+  const { rerender } = render(draw(files))
+  expect(screen.getByRole('status')).toHaveTextContent('1 changement. Le site est à jour.')
+  // No page changed, so there is no update of the site to wait for, whatever is answered about it.
+  rerender(draw(files, { deployment: 'updating' }))
+  expect(screen.getByRole('status')).toHaveTextContent('1 changement. Le site est à jour.')
+})
+
+test('UI-13: a failure before anything is online', () => {
+  show(panelOf({ error: 'failed' }))
+  expect(screen.getByText(/^Rien n'a changé sur le site, et vos changements sont conservés\./)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Réessayer' })).toBeEnabled()
+})
+
+const left = (count = 1) => panelOf({
+  kind: 'unfinished', count, pageCount: 0, error: 'failed',
+  pages: [page('files', 'Fichiers', [{
+    locale: null, label: '', count,
+    changes: Array.from({ length: count }, (_, i) => change({ id: `r${i}`, kind: 'file', label: 'Fichier remplacé', segments: [{ op: 'ins', text: `paper${i}.pdf` }] })),
+  }])],
+})
+const AGAIN = 'Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.'
+
+test('UI-14: what is left to do has one button', async () => {
+  const actions = show(left())
+  expect(screen.getByRole('heading', { name: 'Ce qui reste à faire' })).toBeInTheDocument()
+  expect(screen.getByText('1 changement. Le reste est déjà en ligne.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: "La publication n'est pas terminée" })).toHaveClass('err')
+  expect(screen.getByText(`Le reste est en ligne, mais ce fichier n'a pas encore été mis à jour. ${AGAIN}`)).toBeInTheDocument()
+  expect(screen.queryByText(/Rien n'a changé|Rien n'est encore en ligne/)).toBeNull()
+  const buttons = screen.getAllByRole('button')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Terminer'])
+  expect(buttons[0]).toHaveClass('btn', 'go')
+  expect(buttons[0]).toBeEnabled()
+  await userEvent.click(buttons[0])
+  expect(actions.publish).toHaveBeenCalledTimes(1)
+  expect(actions.publish).toHaveBeenCalledWith('v1')
+})
+
+test('UI-14: several files are said in the plural', () => {
+  show(left(2))
+  expect(screen.getByText(`Le reste est en ligne, mais ces fichiers n'ont pas encore été mis à jour. ${AGAIN}`)).toBeInTheDocument()
+})
+
+test('UI-14: while it is being finished, no failure is said', () => {
+  show(left(), { working: 'publish' })
+  expect(screen.getByRole('button', { name: 'Publication en cours…' })).toBeDisabled()
+  expect(screen.queryByRole('heading', { name: "La publication n'est pas terminée" })).toBeNull()
+})
+
+test('UI-14: while the assistant answers, Terminer waits, and says why', () => {
+  show(left(), { working: 'answer' })
+  expect(screen.getByRole('button', { name: 'Terminer' })).toHaveAccessibleDescription('Attendez la fin de la réponse pour terminer.')
+  expect(screen.getByRole('button', { name: 'Terminer' })).toBeDisabled()
+})
+
+test('UI-14: a question about giving up does not stay over what can only be finished', () => {
+  show(left(), { initialConfirm: true })
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

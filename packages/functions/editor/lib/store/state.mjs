@@ -6,7 +6,7 @@ export const LEASE_MS = 60_000
 export const RENEW_MS = 20_000
 export const STALE_MS = 2 * 3600_000
 
-const emptyState = (now) => ({
+export const emptyState = (now) => ({
   messages: [],
   modelMessages: [],
   attachments: [],
@@ -16,7 +16,6 @@ const emptyState = (now) => ({
   publishing: null,
   // Kept apart from the messages, so that answering and retrying only ever see real messages.
   publications: [],
-  undoPreview: false,
   showPublished: false,
   updatedAt: now().toISOString(),
 })
@@ -32,10 +31,19 @@ const settle = (state, now) => {
   return next
 }
 
+// What the earlier version left behind: a question about undoing, and a publication or an undo it
+// did not finish. Only that version listed files to take off. Such work is dropped, not finished.
+// Its new files are forgotten too: its pages may be online, and a file listed in `placed` is taken off.
+const withoutLeftovers = (state) => {
+  const { undoPreview, ...kept } = state
+  if (!kept.publishing?.takeOff) return undoPreview === undefined ? state : kept
+  return { ...kept, placed: [], publishing: null, publishFailed: false }
+}
+
 export const makeStateStore = ({ bucket, now, log = () => {} }) => {
   const load = async () => {
     const found = await bucket.getJson(STATE_KEY)
-    return { state: settle(found?.value ?? emptyState(now), now), found }
+    return { state: settle(withoutLeftovers(found?.value ?? emptyState(now)), now), found }
   }
 
   // Reads again and applies again when another writer got there first.

@@ -1,4 +1,6 @@
-import { STATE_KEY } from './state.mjs'
+import { isUnfinished } from '../publish/forward.mjs'
+import { writeCondition } from './bucket.mjs'
+import { STATE_KEY, emptyState } from './state.mjs'
 
 const KEEP_MS = 90 * 86400_000
 
@@ -10,35 +12,42 @@ const idsIn = (state) => new Set([
   ...(state.messages ?? []).flatMap(({ files }) => (files ?? []).map(({ id }) => id)),
   ...(state.operations ?? []).map(({ args }) => args?.fileId),
   ...(state.placed ?? []).map(({ fileId: id }) => id),
-  ...[...(state.publishing?.place ?? []), ...(state.publishing?.takeOff ?? [])].map(({ fileId: id }) => id),
+  ...(state.publishing?.place ?? []).map(({ fileId: id }) => id),
+  ...(state.publishing?.replace ?? []).map(({ fileId: id }) => id),
 ].filter((id) => typeof id === 'string'))
 
-// Deletes what is older than 90 days: the conversation, its files and old publication records.
+// What outlives an expired conversation. Its pages are online, so only the record and the files it
+// names can still bring the site in line with them. `updatedAt` stays: the state is still expired.
+const unfinishedOnly = ({ publishing, publishFailed, updatedAt }) => ({
+  ...emptyState(() => new Date(updatedAt)),
+  publishing,
+  publishFailed,
+})
+
+// Deletes what is older than 90 days: the conversation and its files. A publication that is
+// online and unfinished is not deleted, whatever its age.
 export const sweep = async ({ bucket, now }) => {
   const cutoff = now().getTime() - KEEP_MS
   const doomed = []
 
   const stateFound = await bucket.getJson(STATE_KEY)
   const stateExpired = Boolean(stateFound) && new Date(stateFound.value.updatedAt).getTime() <= cutoff
-  if (stateExpired) doomed.push(STATE_KEY)
-  const liveIds = stateFound && !stateExpired ? idsIn(stateFound.value) : new Set()
-
-  const protectedIds = new Set()
-  for (const { key } of await bucket.list('publications/')) {
-    const record = (await bucket.getJson(key))?.value
-    if (record && new Date(record.at).getTime() > cutoff) {
-      // The private copies are what an undo of this publication, or of its undo, puts back.
-      for (const id of record.files ?? []) if (typeof id === 'string') protectedIds.add(id)
-      for (const { fileId } of [...(record.added ?? []), ...(record.removed ?? [])]) protectedIds.add(fileId)
-    } else {
-      doomed.push(key)
-    }
+  let kept = stateFound?.value
+  if (stateExpired) {
+    kept = isUnfinished(stateFound.value) ? unfinishedOnly(stateFound.value) : null
+    // Conditional: a publication being finished right now must not be written over.
+    if (kept) await bucket.putJson(STATE_KEY, kept, writeCondition(stateFound))
+    else doomed.push(STATE_KEY)
   }
+  const liveIds = kept ? idsIn(kept) : new Set()
+
+  // The records that the earlier version kept to undo a publication: nothing reads them any more.
+  for (const { key } of await bucket.list('publication')) doomed.push(key)
 
   for (const { key, lastModified } of await bucket.list('files/')) {
     const id = fileId(key)
-    if (protectedIds.has(id)) continue
-    if (stateExpired || (!liveIds.has(id) && lastModified.getTime() <= cutoff)) doomed.push(key)
+    // With the conversation go all its files, however recent.
+    if (!liveIds.has(id) && (stateExpired || lastModified.getTime() <= cutoff)) doomed.push(key)
   }
 
   await bucket.remove(doomed)

@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { EditError } from '../content/errors.mjs';
+import { giveWay } from '../draft/attached.mjs';
+import { contentOf, fileStatesOf, replacedBy } from '../draft/operations.mjs';
+import { usesOf } from '../draft/uses.mjs';
+import { cleanName, sameName } from '../files/names.mjs';
+import { pageNames } from '../panel/labels.mjs';
 import { makeActions, progressLabel, tools } from './tools.mjs';
 
 const MAX_CALLS = 25;
 const MAX_STORED_CHARS = 400_000;
 const REMOVED = '[older result removed to keep the conversation short]';
+const UNFINISHED = 'The last publication is not finished: its pages are online, but not all its files are in place. New changes are shown once the user has clicked "Terminer".';
 
 const sizeOf = (messages) => JSON.stringify(messages).length;
 
@@ -30,26 +36,46 @@ const day = (date) => ({
   long: new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full' }).format(date),
 });
 
-const publicationNote = (publication) => {
-  if (publication.kind === 'undo') return 'Since the last message, the user undid the last publication.';
-  // Not "undid an undo": the model only needs to know the changes are back.
-  if (publication.kind === 'restore') return 'Since the last message, the user put the undone publication back online.';
-  return `Since the last message, the user published ${publication.count} change(s).`;
-};
-
 const publicationNotes = (publications) => {
   if (publications.length === 0) return [];
-  const last = publications.at(-1);
-  const now = last.kind === 'undo' ? 'The site shows the content as it was before that publication.' : 'They are on the site now.';
-  return [...publications.map(publicationNote), now];
+  return [
+    ...publications.map(({ count }) => `Since the last message, the user published ${count} change(s).`),
+    'They are on the site now.',
+  ];
+};
+
+// A file name comes from the computer of the user: it must not start a line that reads as something else.
+const quoted = (name) => JSON.stringify(name).replace(/[\u0085\u2028\u2029]/g, ' ');
+
+const usedBy = (pages = []) => (pages.length ? `used by: ${pageNames(pages).join(', ')}` : 'used by no page');
+
+// What the model needs to know before it does anything with an attached file: whose name it has.
+const attachedLine = (file, index, { attachments, operations, site, uses }) => {
+  const { id, name, type, size, status } = file;
+  const given = file.given ?? name;
+  const named = (other) => sameName(given, other.given ?? other.name);
+  const replaced = replacedBy(fileStatesOf(operations).replaced, id);
+  const onSite = site.filter((other) => sameName(given, other.name));
+  const newName = onSite.length === 0 && name === cleanName(given)
+    ? `Its name is free: it would be ${name}.`
+    : `As a new file its name would be ${name}.`;
+  return [
+    `- ${id}: ${quoted(given)} (${type}, ${size} bytes, ${status}).`,
+    ...(replaced
+      ? [`It replaces ${replaced} in the draft.`]
+      : [...onSite.map((other) => `On the site there is ${other.name} (${other.size} bytes), ${usedBy(uses.get(other.name))}.`), newName]),
+    ...attachments.slice(0, index).filter(named)
+      .map((earlier) => `The file ${earlier.id}, attached earlier and not published, has the same name.`),
+  ].join(' ');
 };
 
 // What the model reads with each message of the user: the date, the draft and the attached files.
-const briefing = ({ text, date, operations, attachments, publications = [], dropped = [] }) => {
+const briefing = ({ text, date, operations, attachments, site, uses, publications = [], dropped = [], unfinished = false }) => {
   const { iso, long } = day(date);
   return [
     `Date: ${iso} (${long})`,
     ...publicationNotes(publications),
+    ...(unfinished ? [UNFINISHED] : []),
     ...(dropped.length
       ? [`These changes no longer applied to the site and were removed from the draft: ${dropped.map(({ summary }) => summary).join('; ')}`]
       : []),
@@ -57,7 +83,7 @@ const briefing = ({ text, date, operations, attachments, publications = [], drop
     ...(operations.length ? operations.map(({ id, summary }) => `- ${id}: ${summary}`) : ['- none']),
     'Attached files:',
     ...(attachments.length
-      ? attachments.map(({ id, name, type, size, status }) => `- ${id}: ${name} (${type}, ${size} bytes, ${status})`)
+      ? attachments.map((file, index) => attachedLine(file, index, { attachments, operations, site, uses }))
       : ['- none']),
     '',
     'Message of the user:',
@@ -71,7 +97,7 @@ const refusal = (error) => {
   return null;
 };
 
-export const makeAssistant = ({ model, instructions, publisher, store, siteFiles, now, log }) => {
+export const makeAssistant = ({ model, instructions, publisher, store, uploads, siteFiles, now, log }) => {
   const markFailed = async (id) => {
     if (!id) return;
     try {
@@ -104,7 +130,7 @@ export const makeAssistant = ({ model, instructions, publisher, store, siteFiles
         files,
         site: await siteFiles.list(),
         attachments: state.attachments,
-        previewUndo: publisher.previewUndo,
+        gaveWay: [],
       };
       const actions = makeActions(session);
 
@@ -114,7 +140,20 @@ export const makeAssistant = ({ model, instructions, publisher, store, siteFiles
         : [];
       const user = {
         role: 'user',
-        content: [{ type: 'text', text: briefing({ text: last.text, date: now(), operations, attachments: state.attachments, publications: told, dropped }) }],
+        content: [{
+          type: 'text',
+          text: briefing({
+            text: last.text,
+            date: now(),
+            operations,
+            attachments: state.attachments,
+            site: session.site,
+            uses: usesOf(contentOf(session)),
+            publications: told,
+            dropped,
+            unfinished: await publisher.unfinished(),
+          }),
+        }],
       };
       const messages = [...state.modelMessages, user];
 
@@ -170,11 +209,15 @@ export const makeAssistant = ({ model, instructions, publisher, store, siteFiles
         return {
           ...current,
           operations: session.operations,
+          // On the list as it is now: a file may have been attached while the model was answering.
+          attachments: session.gaveWay.reduce(giveWay, current.attachments),
           messages: [...current.messages.map((message) => (message.id === askedId ? { ...message, failed: false } : message)), answer],
           modelMessages: compact(messages),
           toldPublication: publication?.id ?? current.toldPublication,
         };
       });
+      // Only now that nothing refers to them. What cannot be deleted, the daily clean-up deletes later.
+      for (const { earlierId } of session.gaveWay) await uploads.deleteCopies(earlierId).catch(() => {});
       log({ event: 'reply', outcome: 'ok', calls, ms: Math.round(performance.now() - started), ...totals });
       return written;
     } catch (error) {

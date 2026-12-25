@@ -3,8 +3,6 @@
 
 const BLOCK = { type: 'block', id: 'block' }
 
-export const isUndoing = (kind) => kind === 'undo' || kind === 'restore'
-
 const traceItem = (publication) => ({ type: 'trace', id: publication.id, publication })
 
 // Messages and publications are stored apart: each publication names the message it follows.
@@ -31,14 +29,12 @@ export const flowOf = ({ messages, publications, panel }) => {
     const index = items.findIndex((item) => item.type === 'trace' && item.id === panel.publication?.id)
     return index < 0 ? [...items, BLOCK] : items.toSpliced(index, 1, BLOCK)
   }
-  // An undo was just asked for, so it goes last, whereas a draft stays with what it came from.
-  if (isUndoing(panel.kind)) return items.toSpliced(isWaiting(items.at(-1)) ? -1 : items.length, 0, BLOCK)
+  // A draft stays with what it came from: under the last request that has been dealt with.
   return items.toSpliced(items.findLastIndex((item) => !isWaiting(item)) + 1, 0, BLOCK)
 }
 
 export const momentOf = ({ messages, publications, panel }, working) => ({
   asked: messages.filter((message) => message.from === 'user').length,
-  kind: panel?.kind ?? null,
   lastPublished: publications?.at(-1)?.id ?? null,
   failed: panel?.error === 'failed',
   publishing: working === 'publish',
@@ -49,14 +45,11 @@ export const goesToEnd = (before, now) =>
   !before ||
   now.asked > before.asked ||
   now.publishing !== before.publishing ||
-  now.lastPublished !== before.lastPublished ||
-  (now.kind !== before.kind && isUndoing(now.kind))
+  now.lastPublished !== before.lastPublished
 
-export const focusesTitle = (before, now, inMessageBox) => {
+// The outcome of a publication matters more than not interrupting someone who is typing.
+export const focusesTitle = (before, now) => {
   if (!before) return false
-  // The outcome of a publication matters more than not interrupting someone who is typing.
   if (now.lastPublished !== before.lastPublished) return true
-  if (now.failed && (!before.failed || (before.publishing && !now.publishing))) return true
-  if (inMessageBox || now.kind === null || now.kind === before.kind) return false
-  return isUndoing(now.kind) || isUndoing(before.kind)
+  return now.failed && (!before.failed || (before.publishing && !now.publishing))
 }

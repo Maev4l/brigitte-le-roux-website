@@ -14,28 +14,17 @@ CMS_DIST_ID=$(terraform -chdir=../infrastructure output -raw cms_distribution_id
 echo "==> Building"
 yarn build
 
-# Two-pass sync. A single-pass `aws s3 sync --delete --size-only` had a
-# subtle correctness bug: HTML files whose only change between builds was
-# the embedded `/_astro/_slug_.HASH.css` filename have identical byte size,
-# so --size-only skipped re-uploading them, while --delete removed the old
-# CSS bundle they pointed at — leaving live pages referencing a 403
-# stylesheet.
+# Nothing is sent to data/: the user replaces and deletes those files through the
+# editing page, and this computer's copies would bring back or overwrite them.
+# One file at a time goes there, with scripts/upload-file.sh.
 
-# Pass 1 (size-only): static binary assets in data/. These are large
-# (~217 MB total), rarely change, and don't share byte-size with unrelated
-# files. --size-only is correct + efficient here.
-# No --delete here: files the user published through the editing page are not
-# on this computer, and removing a file from the site is a separate,
-# deliberate act.
-echo "==> Syncing static assets (size-only)"
-aws s3 sync dist/data/ "s3://$BUCKET/data/" --size-only
-
-# Pass 2 (no --size-only): HTML, Astro CSS/JS bundles, sitemap, robots.
-# Small files; Astro resets mtimes on every build, so default mtime+size
-# comparison re-uploads them all every time — exactly what we want, since
-# it guarantees HTML and the CSS bundles it references stay in sync. The
-# --exclude flag keeps --delete from touching the size-only-managed prefix.
-echo "==> Syncing HTML + bundles (force re-upload, no --size-only)"
+# A single sync of the pages: HTML, Astro CSS/JS bundles, sitemap, robots. Small
+# files, compared on size and mtime (Astro resets mtimes on every build), so all
+# of them are sent again each time. Never add --size-only: HTML whose only change
+# is the hashed CSS filename keeps the same size, so it would be skipped while
+# --delete removes the old bundle it points at, leaving live pages with a 403
+# stylesheet. The --exclude flag keeps --delete away from data/.
+echo "==> Syncing HTML + bundles"
 aws s3 sync dist/ "s3://$BUCKET/" --delete --exclude "data/*"
 
 for dist in "$DIST_ID" "$CMS_DIST_ID"; do

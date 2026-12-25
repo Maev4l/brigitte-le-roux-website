@@ -1,5 +1,5 @@
 import { routePath } from 'hono/route'
-import { sentIds } from '../publish/view.mjs'
+import { fileView, sentIds } from '../publish/view.mjs'
 import { ENTER_VALUES } from '../store/settings.mjs'
 import { describeError } from './log.mjs'
 import { streamResponse } from './stream.mjs'
@@ -120,7 +120,7 @@ export const registerRoutes = (app, { store, usage, publisher, assistant, upload
             clientId,
             from: 'user',
             text: body,
-            files: files.map(({ id, name, type, size, status }) => ({ id, name, type, size, status })),
+            files: files.map(fileView),
             failed: false,
           }
           await store.update((current) => ({ ...current, messages: [...current.messages, message] }))
@@ -150,24 +150,20 @@ export const registerRoutes = (app, { store, usage, publisher, assistant, upload
     }),
   ))
 
-  // Publishing and undoing stream their progress. `continue` asks the client to call again.
-  const publication = (run) => handle(async (c) => {
+  // Publishing streams its progress. `continue` asks the client to call again.
+  app.post('/api/publish', handle(async (c) => {
     const route = label(c)
     const { version } = await readJson(c)
     return streamResponse({
       work: async (send) => {
-        const { result } = await run({ version, onEvent: send })
+        const { result } = await publisher.publish({ version, onEvent: send })
         return result === 'continue' ? { type: 'continue', data: {} } : { type: 'state', data: await publisher.view() }
       },
       toError: (error) => bodyOf(error, route, log),
       pingMs,
     })
-  })
-  app.post('/api/publish', publication((options) => publisher.publish(options)))
-  app.post('/api/undo', publication((options) => publisher.undo(options)))
+  }))
 
-  app.post('/api/undo/preview', handle(async (c) => c.json(await publisher.previewUndo())))
-  app.delete('/api/undo/preview', handle(async (c) => c.json(await publisher.cancelUndo())))
   app.post('/api/discard', handle(async (c) => {
     await publisher.discard()
     return view(c)

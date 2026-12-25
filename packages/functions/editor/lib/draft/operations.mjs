@@ -5,12 +5,14 @@ import { LISTS, changeEntry, insertEntry, removeEntry } from '../content/lists.m
 import { splitFrontMatter } from '../content/page.mjs';
 import { SHARED_KEYS, setShared } from '../content/shared.mjs';
 import { replaceText, setField } from '../content/text.mjs';
+import { sameName } from '../files/names.mjs';
 import { hasIdentifier, identifierFor } from './identifiers.mjs';
+import { dataNameOf, usesOf } from './uses.mjs';
 
 const CONTENT = 'packages/website/content';
 const LOCALES = ['fr', 'en'];
 const PHOTO_TYPES = /\.(jpe?g|png|webp)$/i;
-const ACTIONS = ['replace_text', 'set_shared', 'add_entry', 'change_entry', 'remove_entry', 'set_photo'];
+const ACTIONS = ['replace_text', 'set_shared', 'add_entry', 'change_entry', 'remove_entry', 'set_photo', 'replace_file', 'delete_file'];
 
 // The page that holds each list.
 const PAGE_OF = {
@@ -28,6 +30,12 @@ export const pagePath = (page, locale) => `${CONTENT}/pages/${page}.${locale}.md
 const sharedPath = (kind, locale) => (kind === 'i18n' ? `${CONTENT}/i18n/${locale}.json` : `${CONTENT}/identity.json`);
 
 export const sourceOf = (file) => (typeof file === 'string' ? file : file.source);
+
+// A Map path -> source of the files of a snapshot.
+export const sourcesOf = (files) => new Map([...files].map(([path, file]) => [path, sourceOf(file)]));
+
+// The content of the site as the draft leaves it: the snapshot, with the changed files over it.
+export const contentOf = ({ snapshot, files }) => new Map([...sourcesOf(snapshot.files), ...files]);
 
 const read = (files, path) => {
   const file = files.get(path);
@@ -118,6 +126,33 @@ const insertionIndex = (entries, entry) => {
   return index < 0 ? entries.length : index;
 };
 
+const photoOf = (source) => dataNameOf(yaml.load(splitFrontMatter(source).yaml)?.portrait?.src ?? '');
+
+// The name under /data/ of the photo of the home page, or null.
+export const portraitName = (files) => {
+  const home = files.get(pagePath('home', 'fr'));
+  return home === undefined ? null : photoOf(sourceOf(home));
+};
+
+// What the operations do to files of the site.
+export const fileStatesOf = (operations) => ({
+  replaced: new Map(operations.filter(({ action }) => action === 'replace_file').map(({ args }) => [args.name, args.fileId])),
+  deleted: new Set(operations.filter(({ action }) => action === 'delete_file').map(({ args }) => args.name)),
+});
+
+// The file of the site that an attached file replaces, if any.
+export const replacedBy = (replaced, fileId) => [...replaced].find(([, id]) => id === fileId)?.[0];
+
+// The name an attached file has on the site: the one it takes over, else its own.
+const nameOnSite = (fileId, { attachments, replaced }) => replacedBy(replaced, fileId) ?? attachments.get(fileId)?.name;
+
+const needOnSite = (siteFiles, name) => {
+  if (!siteFiles.has(name))
+    throw new EditError('unknown-file', `There is no file called ${name} on the site. Give the exact name, as given by list_files.`);
+};
+
+const usesIn = (files) => usesOf(sourcesOf(files));
+
 const run = {
   replace_text: (files, updates, { page, edits }) => {
     if (!Array.isArray(edits) || edits.length === 0) throw new EditError('bad-arguments', 'edits must be a non-empty list.');
@@ -182,18 +217,45 @@ const run = {
   },
 
   set_photo: (files, updates, { fileId, name: given, alt }, context) => {
-    const attached = new Map(context.attachments ?? []).get(fileId);
+    const attached = context.attachments.get(fileId);
     if (!attached) throw new EditError('unknown-file', `No attached file has the id ${fileId}.`);
-    const name = attached.name;
+    const name = nameOnSite(fileId, context);
     if (given !== undefined && given !== name) throw new EditError('bad-arguments', `The attached file ${fileId} is called ${name}, not ${given}.`);
     if (typeof name !== 'string' || !PHOTO_TYPES.test(name)) throw new EditError('bad-arguments', 'The photo must be a JPEG, PNG or WebP file.');
     if (attached.photoSize === null) throw new EditError('no-reduced-photo', `The attached file ${fileId} has no reduced photo. Ask the user for another photo.`);
     for (const locale of LOCALES) {
       edit(files, updates, pagePath('home', locale), (source) => {
-        const next = setField(source, 'portrait.src', `https://brigitte-le-roux.com/data/${encodeURIComponent(name)}`);
+        // A replacement keeps the address the page already has, however it is written there.
+        const next = photoOf(source) === name ? source : setField(source, 'portrait.src', `https://brigitte-le-roux.com/data/${encodeURIComponent(name)}`);
         return typeof alt === 'string' ? setField(next, 'portrait.alt', alt) : next;
       });
     }
+  },
+
+  // Neither of the two changes a page: publishing is what acts on the files.
+  replace_file: (files, updates, { name, fileId }, { siteFiles, attachments, replaced, deleted }) => {
+    needOnSite(siteFiles, name);
+    const attached = attachments.get(fileId);
+    if (!attached) throw new EditError('unknown-file', `No attached file has the id ${fileId}. Use an id listed with the message.`);
+    if (!sameName(attached.given ?? attached.name, name))
+      throw new EditError('other-name', `The attached file ${fileId} is not called ${name}. To use it instead, link to its own name in place of the old one.`);
+    if (deleted.has(name)) throw new EditError('file-deleted', `The draft deletes ${name}. Take the deletion back first, then replace the file.`);
+    if (replaced.has(name) || [...replaced.values()].includes(fileId))
+      throw new EditError('already-replaced', `The draft already has a replacement with ${name} or the file ${fileId}. Take it back first.`);
+    // A link to its own name would point at nothing. When the site has that name, the link is to the file of the site.
+    if (!siteFiles.has(attached.name) && usesIn(files).has(attached.name))
+      throw new EditError('file-linked', `A page already links to ${attached.name}. Take that change back first, then replace ${name}.`);
+    if (attached.photoSize === null && portraitName(files) === name)
+      throw new EditError('no-reduced-photo', `The attached file ${fileId} has no reduced photo. Ask the user for another photo.`);
+  },
+
+  delete_file: (files, updates, { name }, { siteFiles, replaced, deleted }) => {
+    needOnSite(siteFiles, name);
+    if (replaced.has(name)) throw new EditError('already-replaced', `The draft replaces ${name}. Take the replacement back first, then delete the file.`);
+    if (deleted.has(name)) throw new EditError('file-deleted', `The draft already deletes ${name}. There is nothing more to do.`);
+    const pages = usesIn(files).get(name) ?? [];
+    if (pages.length)
+      throw new EditError('file-in-use', `${name} is still used by the pages given here. Remove those links first, or keep the file.`, { pages });
   },
 };
 
@@ -206,4 +268,4 @@ export const execute = (files, operation, context) => {
 
 // Files that the operation adds to /data/ by name, for the link check.
 export const filesNamedBy = (operation, context) =>
-  operation.action === 'set_photo' ? [new Map(context.attachments ?? []).get(operation.args.fileId)?.name].filter(Boolean) : [];
+  operation.action === 'set_photo' ? [nameOnSite(operation.args.fileId, context)].filter(Boolean) : [];

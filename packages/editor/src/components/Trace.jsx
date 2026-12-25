@@ -1,4 +1,4 @@
-import { amount, RESULT } from '../words.js'
+import { amount, PUBLISHED } from '../words.js'
 
 export const Tick = () => (
   <svg className="tick" aria-hidden="true" viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -6,10 +6,10 @@ export const Tick = () => (
   </svg>
 )
 
-// An earlier publication, where it happened: nothing to act on, only the last one can be undone.
+// An earlier publication, where it happened: nothing to act on.
 export const Trace = ({ publication }) => (
   <p className="trace" data-publication={publication.id}>
     <Tick />
-    <b>{RESULT[publication.kind].title}</b> · {amount(publication)}
+    <b>{PUBLISHED}</b> · {amount(publication)}
   </p>
 )

@@ -24,7 +24,7 @@ brigitte-leroux-website/
 │   │   │   ├── cms/                   # Sveltia frontend (git-tracked — carve-out)
 │   │   │   ├── data/                  # binaries (gitignored; S3 canonical)
 │   │   │   └── favicon.{svg,ico}      # tracked
-│   │   └── scripts/                   # deploy.sh, pull-public.sh
+│   │   └── scripts/                   # deploy.sh, pull-public.sh, upload-file.sh
 │   ├── editor/                        # React + Vite editing page (French, one conversation)
 │   ├── functions/                     # AWS Lambdas (Node.js, arm64)
 │   │   ├── github-gateway/            # Cognito-authenticated proxy to GitHub
@@ -63,7 +63,7 @@ flowchart TB
     edAuth["Cognito pool<br/>password + TOTP"]
     edPage[("Page bucket<br/>React app")]
     edFn["editor Lambda<br/>function URL, streamed"]
-    edData[("Private bucket<br/>conversations, drafts,<br/>uploaded files")]
+    edData[("Private bucket<br/>conversations, drafts,<br/>uploaded files, archive")]
     bedrock["Amazon Bedrock"]
   end
 
@@ -92,6 +92,7 @@ flowchart TB
   editor -->|"file upload, signed links"| edData
   edFn -->|commit on publish| repo
   edFn -->|"published files, /data/"| bucket
+  edFn -->|"invalidate replaced<br/>and deleted files"| siteCF
 
   repo -->|push| actions
   actions -->|"build + sync except /data/,<br/>then invalidate site + cms CloudFront"| bucket
@@ -101,9 +102,10 @@ flowchart TB
 
 `https://edition.brigitte-le-roux.com/` lets the owner change the site by
 conversation, check each change as before and after under the assistant's answer,
-and publish with one click. The last publication can be undone, and an undone one
-put back online. Owner's guide (deploying, accounts, model and daily
-limit, checks): `docs/editing-page-owner-guide.md`. End-user guide in French:
+and publish with one click. A file can be replaced under the same name, or
+deleted once no page uses it; the assistant asks first. There is no undo, and
+replaced or deleted files are archived for a year. Owner's guide (deploying,
+accounts, model and daily limit, restoring a file, checks): `docs/editing-page-owner-guide.md`. End-user guide in French:
 `docs/guide-modifier-mon-site.md`.
 
 - **Page** — `packages/editor/`, built by `make editor-deploy` into its own
@@ -112,20 +114,23 @@ limit, checks): `docs/editing-page-owner-guide.md`. End-user guide in French:
 - **Function** — `packages/functions/editor/` behind a Lambda function URL,
   on the same CloudFront distribution as the page. It runs a Bedrock Converse
   tool loop (`lib/assistant/`, rules in `instructions.md`), streams progress,
-  and keeps conversations, drafts, uploaded files and each account's settings
-  (what the Enter key does) in a private S3 bucket.
+  and keeps conversations, drafts, uploaded files, each account's settings
+  (what the Enter key does) and the archive of replaced and deleted files in a
+  private S3 bucket.
 - **Draft** — a list of operations (`lib/draft/`), replayed on the current
   `main` at publish time, so a change made elsewhere is never overwritten.
   Publishing commits through the existing GitHub App (`lib/github/`), which
   triggers the normal deploy workflow. Nothing is published before the click.
+  Replaced and deleted files change only once the pages are online; from then
+  on an interrupted publication can only be finished.
 - **Content rules** — `packages/website/src/content/rules.mjs` holds the
   content schemas shared by the site build and the function (zod is passed in,
   the file imports nothing). Change a schema there, not in two places.
 - **Evals** — `yarn --cwd packages/functions/editor evals` runs the assistant
   against a real model.
-- Files published through the page land in `data/` of the site bucket and are
-  not on the owner's computer, so `packages/website/scripts/deploy.sh` syncs
-  `data/` without `--delete`.
+- The user adds, replaces and deletes files in `data/` of the site bucket
+  through the page, so `packages/website/scripts/deploy.sh` sends nothing
+  there: the owner sends one file at a time with `make frontend-upload`.
 
 Infrastructure is in `packages/infrastructure/editor.tf`; the page is
 served with the site's own ACM certificate (us-east-1), which must also cover
@@ -139,7 +144,8 @@ yarn --cwd packages/website install        # one-time, in the Astro package
 make frontend-dev                          # dev server on http://localhost:4321
 make frontend-build                        # → packages/website/dist/
 make frontend-pull                         # sync public/data/ down from S3
-make frontend-deploy                       # build + S3 sync + CloudFront invalidate
+make frontend-deploy                       # build + S3 sync of the pages + CloudFront invalidate
+make frontend-upload FILE=<name>           # send one file of public/data/
 
 make backend-build                         # build Lambda ZIPs (esbuild + zip)
 make backend-deploy                        # backend-build + terraform apply
@@ -246,6 +252,14 @@ make frontend-pull                          # sync public/data/ from S3
 make frontend-pull ARGS="--delete"          # also delete files no longer in S3
 ```
 
+To send a file from `public/data/` to the site:
+
+```bash
+make frontend-upload FILE=<name>            # asks before replacing, and archives the old file
+```
+
+`make frontend-deploy` sends nothing to `data/`.
+
 A flat layout (no subdirectories) is the convention here because Sveltia's
 S3 media picker shows one consolidated bucket. Filenames must be unique —
 disambiguate via descriptive names (e.g. `Reviews_Hjellbrekke_2005.pdf`,
@@ -259,11 +273,12 @@ CODE rather than media — see `AGENTS.md` for details.
 Terraform under `packages/infrastructure/`. Two CloudFront distributions:
 
 - **Public site** at `brigitte-le-roux.com` — serves Astro build output from S3.
+  Under `/data/` it tells browsers to check for a newer file before reusing one.
 - **CMS** at `cms.brigitte-le-roux.com` — serves Sveltia from S3 + reverse-proxies `/api/*` to API Gateway.
 
 A third distribution serves the editing page at `edition.brigitte-le-roux.com`
 (private page bucket + the editor function), with its own Cognito pool and
-private bucket for conversations and drafts.
+private bucket for conversations, drafts and archived files.
 
 Plus Cognito (single editor user, SRP login), HTTP API Gateway with
 JWT authorizer routing to two Lambdas, Route 53 records, IAM roles +

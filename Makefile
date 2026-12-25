@@ -12,7 +12,7 @@
 
 ARGS ?=
 
-.PHONY: frontend-dev frontend-build frontend-pull frontend-deploy \
+.PHONY: frontend-dev frontend-build frontend-pull frontend-deploy frontend-upload \
         backend-build backend-deploy editor-deploy infra-plan infra-apply \
         check-website check-functions check-editor-function check-editor check-infra
 
@@ -27,6 +27,10 @@ frontend-pull:
 
 frontend-deploy:
 	yarn --cwd packages/website deploy
+
+# One file of packages/website/public/data/: make frontend-upload FILE=<name>
+frontend-upload:
+	yarn --cwd packages/website upload "$(FILE)"
 
 backend-build:
 	$(MAKE) -C packages/functions build

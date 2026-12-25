@@ -25,6 +25,9 @@ export const cleanName = (name) => {
   return cleanExtension ? `${cleanStem}.${cleanExtension}` : cleanStem
 }
 
+// Whether a file of the user stands for one of the site: what cleaning and capitals change does not count.
+export const sameName = (a, b) => cleanName(a).toLowerCase() === cleanName(b).toLowerCase()
+
 // An existing file is never overwritten, and capitals do not tell two names apart.
 export const freeName = (name, taken) => {
   const used = new Set([...taken].map((n) => n.toLowerCase()))

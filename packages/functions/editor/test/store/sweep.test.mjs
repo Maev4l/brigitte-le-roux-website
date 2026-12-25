@@ -28,26 +28,6 @@ test('R3: at 89 days nothing is deleted', async () => {
   assert.equal(bucket.objects.size, 2)
 })
 
-test('files named by a publication younger than 90 days are kept', async () => {
-  const { bucket, now } = setup()
-  seedState(bucket, 100, { attachments: [] })
-  bucket.seed('publications/p1.json', { id: 'p1', at: ago(10).toISOString(), files: ['f2'] })
-  bucket.seed('files/f2/original', {}, ago(100))
-  bucket.seed('files/f3/original', {}, ago(100))
-  await sweep({ bucket, now })
-  assert.deepEqual([...bucket.objects.keys()].sort(), ['files/f2/original', 'publications/p1.json'])
-})
-
-test('older publication records and their files are deleted, publication.json is kept', async () => {
-  const { bucket, now } = setup()
-  bucket.seed('publications/p0.json', { id: 'p0', at: ago(91).toISOString(), files: ['f4'] })
-  bucket.seed('files/f4/photo.jpg', {}, ago(95))
-  bucket.seed('publication.json', { id: 'p0' })
-  const { removed } = await sweep({ bucket, now })
-  assert.equal(removed, 2)
-  assert.deepEqual([...bucket.objects.keys()], ['publication.json'])
-})
-
 test('files of a live state are kept', async () => {
   const { bucket, now } = setup()
   seedState(bucket, 1)
@@ -68,26 +48,65 @@ test('a file id that only appears in the text of a message does not keep the fil
   assert.deepEqual([...bucket.objects.keys()].filter((key) => key.startsWith('files/')).sort(), ['files/f6/original', 'files/f7/original', 'files/f8/original'])
 })
 
-test('files added or removed by a publication record are kept while it is younger than 90 days', async () => {
-  const { bucket, now } = setup()
-  bucket.seed('publications/p2.json', {
-    id: 'p2',
-    at: ago(5).toISOString(),
-    files: [{ path: 'packages/website/content/pages/home.fr.md', before: 'a', after: 'b' }],
-    added: [{ fileId: 'f5', variant: 'original' }],
-    removed: [{ fileId: 'f6', variant: 'photo.jpg' }],
-  })
-  bucket.seed('files/f5/original', {}, ago(100))
-  bucket.seed('files/f6/photo.jpg', {}, ago(100))
-  bucket.seed('files/f7/original', {}, ago(100))
-  await sweep({ bucket, now })
-  assert.deepEqual([...bucket.objects.keys()].sort(), ['files/f5/original', 'files/f6/photo.jpg', 'publications/p2.json'])
-})
-
 test('the settings of an account are kept, however old', async () => {
   const { bucket, now } = setup()
   seedState(bucket, 90)
   bucket.seed('settings/user1.json', { enter: 'send' }, ago(90))
   await sweep({ bucket, now })
   assert.deepEqual([...bucket.objects.keys()], ['settings/user1.json'])
+})
+
+test('what the earlier version kept for undo is deleted', async () => {
+  const { bucket, now } = setup()
+  bucket.seed('publication.json', { id: 'p1', at: ago(1).toISOString() })
+  bucket.seed('publications/p1.json', { id: 'p1', at: ago(1).toISOString(), files: ['f2'], added: [{ fileId: 'f2' }] })
+  bucket.seed('files/f2/original', {}, ago(91))
+  const { removed } = await sweep({ bucket, now })
+  assert.equal(removed, 3)
+  assert.deepEqual([...bucket.objects.keys()], [])
+})
+
+test('the archive is never cleaned, and an unfinished publication keeps its files', async () => {
+  const { bucket, now } = setup()
+  const archived = 'archives/2026-01-01T00-00-00-000Z/a.pdf'
+  seedState(bucket, 1, { attachments: [], publishing: { id: 'p1', place: [], replace: [{ fileId: 'f1' }] } })
+  bucket.seed('files/f1/original', {}, ago(200))
+  bucket.seed(archived, {}, ago(400))
+  assert.equal((await sweep({ bucket, now })).removed, 0)
+  assert.ok(bucket.objects.has(archived))
+  assert.ok(bucket.objects.has('files/f1/original'))
+})
+
+const unfinishedState = (bucket, extra = {}) => {
+  seedState(bucket, 200, {
+    messages: [{ id: 'm1', from: 'user', text: 'old', files: [{ id: 'f8' }] }],
+    publications: [{ id: 'p0' }],
+    publishing: {
+      id: 'p1', online: { sha: 's', at: ago(200).toISOString() }, place: [],
+      replace: [{ name: 'a.pdf', fileId: 'f2' }], remove: [{ name: 'b.pdf' }], swapped: [], cleared: [],
+    },
+    ...extra,
+  })
+  for (const id of ['f1', 'f2', 'f8']) bucket.seed(`files/${id}/original`, {}, ago(200))
+}
+
+test('an unfinished publication outlives the conversation: its record and its files are kept', async () => {
+  const { bucket, now } = setup()
+  unfinishedState(bucket)
+  const before = (await bucket.getJson('state.json')).value
+  for (let day = 0; day < 2; day += 1) await sweep({ bucket, now })
+  assert.deepEqual([...bucket.objects.keys()].sort(), ['files/f2/original', 'state.json'])
+  const { value } = await bucket.getJson('state.json')
+  assert.deepEqual(value.publishing, before.publishing)
+  assert.equal(value.updatedAt, before.updatedAt)
+  assert.deepEqual([value.messages, value.attachments, value.publications], [[], [], []])
+})
+
+test('an old publication that is online with no file left is cleaned like the rest', async () => {
+  const { bucket, now } = setup()
+  unfinishedState(bucket)
+  const { value } = await bucket.getJson('state.json')
+  bucket.seed('state.json', { ...value, publishing: { ...value.publishing, cleared: ['a.pdf', 'b.pdf'] } })
+  await sweep({ bucket, now })
+  assert.deepEqual([...bucket.objects.keys()], [])
 })

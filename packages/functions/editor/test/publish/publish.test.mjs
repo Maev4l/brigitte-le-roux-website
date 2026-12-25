@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { HeadMoved } from '../../lib/github/repository.mjs'
 import { summaryOf } from '../../lib/publish/shared.mjs'
-import { CV, HOME, PDF, linkTo, replace, setup } from '../helpers/publisher.mjs'
+import { CV, HOME, PDF, crashAfterCommit, linkTo, replace, setup } from '../helpers/publisher.mjs'
 
 const rejects = (promise, code) => assert.rejects(promise, (error) => error.code === code)
 
@@ -60,12 +60,10 @@ test('R23: one commit with every change, the message and the markers, then the d
   assert.ok(headline.length <= 72)
   assert.equal(blank, '')
   assert.equal(from, 'Published-From: editing page')
-  const record = (await t.bucket.getJson('publication.json')).value
-  assert.equal(id, `Publication-Id: ${record.id}`)
+  assert.equal(id, `Publication-Id: ${(await t.publisher.lastPublication()).id}`)
   assert.match(await t.source(HOME), /Bureau 12/)
   assert.equal((await t.publisher.currentDraft()).files.size, 0)
   assert.deepEqual((await t.store.read()).operations, [])
-  assert.equal((await t.bucket.getJson(`publications/${record.id}.json`)).value.id, record.id)
 })
 
 test('the summary stays within 72 characters when many pages change', async () => {
@@ -116,15 +114,7 @@ test('a lost answer after a successful commit: Réessayer finishes without a sec
   const t = setup()
   await t.addOperations(replace('a', 'Bureau 12'))
   const { version } = await t.publisher.currentDraft()
-  const put = t.bucket.putJson
-  let crash = true
-  t.bucket.putJson = async (key, ...rest) => {
-    if (crash && key.startsWith('publications/')) {
-      crash = false
-      throw new Error('the function died')
-    }
-    return put(key, ...rest)
-  }
+  crashAfterCommit(t)
   await assert.rejects(t.publisher.publish({ version }), /died/)
   assert.equal(t.octokit.commits.length, 2)
   assert.equal((await t.publisher.publish({ version })).result, 'done')
@@ -136,15 +126,7 @@ test('view finishes an interrupted publication that reached main', async () => {
   const t = setup()
   await t.addOperations(replace('a', 'Bureau 12'))
   const { version } = await t.publisher.currentDraft()
-  const put = t.bucket.putJson
-  let crash = true
-  t.bucket.putJson = async (key, ...rest) => {
-    if (crash && key.startsWith('publications/')) {
-      crash = false
-      throw new Error('the function died')
-    }
-    return put(key, ...rest)
-  }
+  crashAfterCommit(t)
   await assert.rejects(t.publisher.publish({ version }))
   const view = await t.publisher.view()
   assert.equal(view.panel.kind, 'published')
@@ -257,22 +239,6 @@ test('R31: a name taken since the file was attached gets a new one, the links fo
   assert.equal((await t.publishNow()).result, 'done')
   assert.equal(t.siteFiles.files.get('rapport.pdf').etag, 'other')
   assert.equal(t.siteFiles.files.has('rapport-2.pdf'), true)
-})
-
-test('R31: the new name skips a name that an undone publication placed, which a cache may still serve', async () => {
-  const t = setup()
-  await t.addOperations(linkTo('a', 'rapport-2.pdf'))
-  await t.attach({ id: 'old', name: 'rapport-2.pdf' })
-  assert.equal((await t.publishNow()).result, 'done')
-  const { version } = await t.publisher.previewUndo()
-  assert.equal((await t.publisher.undo({ version, onEvent: t.onEvent })).result, 'done')
-  assert.equal(t.siteFiles.files.has('rapport-2.pdf'), false)
-
-  await t.addOperations(linkTo('b', 'rapport.pdf'))
-  await t.attach({ id: 'new', name: 'rapport.pdf' })
-  t.siteFiles.files.set('rapport.pdf', { name: 'rapport.pdf', size: 1, etag: 'other' })
-  assert.equal((await t.publishNow()).result, 'stale')
-  assert.equal((await t.store.read()).attachments[0].name, 'rapport-3.pdf')
 })
 
 test('R31: a name taken while placing is handled in the same way', async () => {
@@ -400,16 +366,26 @@ test('discard finishes an interrupted publication that reached main instead of t
   const t = setup()
   await t.addOperations(linkTo('a', 'rapport.pdf'))
   await t.attach()
-  const put = t.bucket.putJson
-  t.bucket.putJson = async (key, ...rest) => {
-    if (key.startsWith('publications/')) throw new Error('the function died')
-    return put(key, ...rest)
-  }
-  await assert.rejects(t.publishNow())
-  t.bucket.putJson = put
+  crashAfterCommit(t)
+  await assert.rejects(t.publishNow(), /died/)
   await t.publisher.discard()
   assert.equal(t.siteFiles.files.has('rapport.pdf'), true)
   assert.equal(t.octokit.commits.length, 2)
+})
+
+test('discard empties the draft and removes the attached files, and leaves what is published', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'rapport.pdf'))
+  await t.attach()
+  assert.equal((await t.publishNow()).result, 'done')
+  await t.addOperations(replace('b', 'Bureau 12'))
+  await t.attach({ id: 'f2', name: 'autre.pdf' })
+  await t.store.update((state) => ({ ...state, messages: [{ id: 'u1', from: 'user', text: 'Bonjour', files: [], failed: false }] }))
+  await t.publisher.discard()
+  const state = await t.store.read()
+  assert.deepEqual([state.operations, state.attachments, state.messages], [[], [], []])
+  assert.deepEqual(t.uploads.removed, ['f2'])
+  assert.equal(t.siteFiles.files.has('rapport.pdf'), true)
 })
 
 test('R31: a renamed photo keeps its set_photo operation in the draft', async () => {
@@ -432,7 +408,7 @@ test('an empty draft is refused and nothing is committed', async () => {
   const t = setup()
   await rejects(t.publishNow(), 'refused')
   assert.equal(t.octokit.commits.length, 1)
-  assert.equal((await t.bucket.getJson('publication.json')), null)
+  assert.equal(await t.publisher.lastPublication(), null)
 })
 
 test('HeadMoved with the same version is tried 3 more times, then the files are taken off', async () => {
@@ -450,23 +426,24 @@ test('HeadMoved with the same version is tried 3 more times, then the files are 
   assert.equal((await t.store.read()).placed.length, 0)
 })
 
-test('after HeadMoved, the record names the commit the publication was made on', async () => {
+test('after HeadMoved, the stored intent names the commit the publication is made on', async () => {
   const t = setup()
   await t.addOperations(replace('a', 'Bureau 12'))
   const commit = t.repository.commit
   let moved = null
+  let parent = null
   t.repository.commit = async (args) => {
+    if (moved) parent = (await t.store.read()).publishing.parent
     moved ??= t.octokit.addCommit({ [CV]: 'changed elsewhere' })
     return commit(args)
   }
   assert.equal((await t.publishNow()).result, 'done')
-  const record = (await t.bucket.getJson('publication.json')).value
-  assert.equal(record.parent, moved)
+  assert.equal(parent, moved)
 })
 
 test('the summary of a single long title is in the singular', () => {
-  assert.equal(summaryOf({ kind: 'publish', titles: ['x'.repeat(80)] }), "content: mise à jour d'une partie du site")
-  assert.equal(summaryOf({ kind: 'publish', titles: ['x'.repeat(40), 'y'.repeat(40)] }), 'content: mise à jour de 2 parties du site')
+  assert.equal(summaryOf({ titles: ['x'.repeat(80)] }), "content: mise à jour d'une partie du site")
+  assert.equal(summaryOf({ titles: ['x'.repeat(40), 'y'.repeat(40)] }), 'content: mise à jour de 2 parties du site')
 })
 
 test('a copy left under the same name by another variant is taken off and the right one placed', async () => {
@@ -491,7 +468,7 @@ test('unfinished copies are abandoned when no longer wanted, and by discard', as
   const t = setup()
   await t.addOperations(linkTo('a', 'rapport.pdf'))
   await t.attach()
-  const stale = { id: 'old', place: [{ fileId: 'f0', variant: 'original', name: 'vieux.pdf' }], progress: { 'f0/original': { uploadId: 'u0', parts: {} } } }
+  const stale = { id: 'old', place: [{ fileId: 'f0', variant: 'original', name: 'vieux.pdf' }], progress: { 'place/vieux.pdf': { uploadId: 'u0', parts: {} } } }
   await t.store.update((state) => ({ ...state, publishing: stale }))
   assert.equal((await t.publishNow()).result, 'done')
   assert.deepEqual(t.siteFiles.abandoned, [{ name: 'vieux.pdf', uploadId: 'u0' }])
@@ -499,7 +476,7 @@ test('unfinished copies are abandoned when no longer wanted, and by discard', as
   const other = setup()
   await other.store.update((state) => ({
     ...state,
-    publishing: { ...stale, place: [{ fileId: 'f1', variant: 'original', name: 'rapport.pdf' }], progress: { 'f1/original': { uploadId: 'u1', parts: {} } } },
+    publishing: { ...stale, place: [{ fileId: 'f1', variant: 'original', name: 'rapport.pdf' }], progress: { 'place/rapport.pdf': { uploadId: 'u1', parts: {} } } },
   }))
   await other.publisher.discard()
   assert.deepEqual(other.siteFiles.abandoned, [{ name: 'rapport.pdf', uploadId: 'u1' }])
@@ -517,20 +494,6 @@ test('view finishes an interrupted publication under the publish lease', async (
   await t.publisher.view()
   assert.equal(busy, 'publish')
   assert.equal((await t.store.read()).busy, null)
-})
-
-test('finishing an interrupted undo or restore is named after what it is', async () => {
-  for (const [kind, label] of [['publish', 'Mise en ligne en cours…'], ['undo', 'Annulation en cours…'], ['restore', 'Rétablissement en cours…']]) {
-    const t = setup()
-    await t.store.update((state) => ({ ...state, publishing: { id: 'gone', kind, place: [], progress: {} } }))
-    let shown
-    t.repository.findPublication = async () => {
-      shown = (await t.store.read()).busy?.label
-      return null
-    }
-    await t.publisher.view()
-    assert.equal(shown, label)
-  }
 })
 
 test('the panel shows the new photo through a link to its private copy', async () => {
@@ -552,7 +515,7 @@ test('a copy completed before a crash is ours: it is kept under its name, not re
   await t.attach()
   await t.store.update((state) => ({
     ...state,
-    publishing: { id: 'earlier', progress: { 'f1/original': { uploadId: 'u1', parts: {}, expected: 'done-etag' } }, place: [{ fileId: 'f1', variant: 'original', name: 'rapport.pdf' }] },
+    publishing: { id: 'earlier', progress: { 'place/rapport.pdf': { uploadId: 'u1', parts: {}, expected: 'done-etag' } }, place: [{ fileId: 'f1', variant: 'original', name: 'rapport.pdf' }] },
   }))
   assert.equal((await t.publishNow()).result, 'done')
   const state = await t.store.read()
@@ -585,11 +548,54 @@ test('a file that is no picture, or a picture not arrived yet, has no preview', 
   assert.ok(!('picture' in awaited))
 })
 
-test('the address of a preview is not kept in the record of the publication', async () => {
+
+test('the address of a preview is not kept with the publication being made', async () => {
   const t = setup()
   await t.addOperations(linkTo('a', 'nuage.png'))
   await t.attach({ name: 'nuage.png', bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })
+  const commit = t.repository.commit
+  let placed
+  t.repository.commit = async (args) => {
+    placed = (await t.store.read()).publishing.place
+    return commit(args)
+  }
   await t.publishNow()
-  const [added] = (await t.bucket.getJson('publication.json')).value.added
-  assert.ok(!('pictureUrl' in added))
+  assert.ok(!('pictureUrl' in placed[0]))
+})
+
+test('the private copies of published files are deleted once the publication is done', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'rapport.pdf'))
+  await t.attach()
+  assert.equal((await t.publishNow()).result, 'done')
+  assert.equal(t.uploads.copies.size, 0)
+})
+
+test('the copies of a file that was not published are kept', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'rapport.pdf'))
+  await t.attach()
+  await t.attach({ id: 'f2', name: 'autre.pdf' })
+  await t.publishNow()
+  assert.deepEqual([...t.uploads.copies.keys()], ['f2/original'])
+})
+
+test('a failure to delete the private copies still finishes the publication', async () => {
+  const t = setup()
+  await t.addOperations(linkTo('a', 'rapport.pdf'))
+  await t.attach()
+  t.uploads.deleteCopies = async () => {
+    throw new Error('cannot')
+  }
+  assert.equal((await t.publishNow()).result, 'done')
+  assert.equal((await t.store.read()).publishing, null)
+  assert.equal((await t.publisher.view()).panel.kind, 'published')
+})
+
+test('a replacement stays in the draft, although the attached file has another name', async () => {
+  const t = setup({ site: [{ name: 'GDA_Poster.pdf', size: 10 }] })
+  await t.attach({ name: 'GDA_Poster-2.pdf' })
+  await t.store.update((state) => ({ ...state, attachments: state.attachments.map((a) => ({ ...a, given: 'gda_poster.pdf' })) }))
+  await t.addOperations({ id: 'o1', action: 'replace_file', args: { name: 'GDA_Poster.pdf', fileId: 'f1' }, summary: 's' })
+  assert.deepEqual((await t.publisher.currentDraft()).failed, [])
 })

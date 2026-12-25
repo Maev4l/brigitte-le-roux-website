@@ -109,7 +109,7 @@ Both are Terraform variables in `packages/infrastructure/variables.tf`:
 - `editor_model_id`: the EU inference profile id, `eu.anthropic.claude-sonnet-4-6` today.
 - `editor_daily_message_limit`: messages per day, 100 today.
 
-Run the trial requests against a model before switching to it. They are about 15 realistic
+Run the trial requests against a model before switching to it. They are about 20 realistic
 French requests, run against the real model on a copy of the content kept in memory. Nothing
 reaches the repository or the site:
 
@@ -125,14 +125,41 @@ then try another model. Run them again whenever the model or the instructions ch
 Then change the default of `editor_model_id` in `variables.tf` and run `make backend-deploy`.
 The role's permissions follow `editor_model_id`, so nothing else needs editing.
 
-## Removing a file from the site
+## Files on the site
 
-Neither the assistant nor `make frontend-deploy` deletes files under `data/`: removing one is
-a deliberate act of the owner. Delete it from the site bucket, from git if it is
-tracked, and from the local `packages/website/public/data/` of every contributor, then
-invalidate. The deploy uploads `public/data/` to the bucket without deleting anything there,
-so a copy left on any computer puts the file back on the site at that person's next
-`make frontend-deploy`:
+The user replaces and deletes files through the page. `make frontend-deploy` sends nothing to
+`data/`. To send one file from the local `packages/website/public/data/`:
+
+```bash
+make frontend-upload FILE=<file name>
+```
+
+If the file is already on the site, it asks before replacing it (answer `o` or `oui`) and
+archives the old one first. It then clears CloudFront's cached copies. Run
+`make frontend-pull` before editing a local copy: the user may have changed the file since.
+
+### Putting a replaced or deleted file back
+
+Every file that the page or `make frontend-upload` replaces or deletes is first copied to
+`archives/<date and time, UTC>/<file name>` in the page's private bucket, and kept there for
+365 days. Only the owner can put one back. Find the version, fetch it over the local copy,
+then send it:
+
+```bash
+PRIVATE_BUCKET=$(terraform -chdir=packages/infrastructure output -raw editor_private_bucket_name)
+aws s3 ls "s3://$PRIVATE_BUCKET/archives/" --recursive | grep -F "<file name>"
+aws s3 cp "s3://$PRIVATE_BUCKET/archives/<date>/<file name>" "packages/website/public/data/<file name>"
+make frontend-upload FILE="<file name>"
+```
+
+A deleted file comes back without its links: add them again through the page.
+
+### Removing a file by hand
+
+The user can ask the assistant to delete any file that no page uses, which keeps a copy in the
+archive. Removing one by hand keeps no copy. First make sure that no page still links to it,
+then delete it from the site bucket, from git if it is tracked, and from the local
+`packages/website/public/data/` of every contributor, and invalidate:
 
 ```bash
 BUCKET=$(terraform -chdir=packages/infrastructure output -raw bucket_name)
@@ -142,8 +169,6 @@ aws cloudfront create-invalidation \
   --distribution-id "$(terraform -chdir=packages/infrastructure output -raw cloudfront_distribution_id)" \
   --paths "/data/<file name>"
 ```
-
-First make sure that no page still links to it.
 
 ## Checks by hand after a deployment
 
@@ -162,9 +187,9 @@ First make sure that no page still links to it.
 
    It must be refused (the client allows only SRP and refresh), and a session started with SRP
    must end in a code challenge, never in tokens.
-3. **One real change, published and undone.** Ask for a small change, check it under the answer, click
-   "Publier", wait until the page says the site is updated, look at the public page, then
-   click "Annuler cette publication" and check that it is back.
+3. **One real change.** Ask for a small change, check it under the answer, click
+   "Publier", wait until the page says the site is updated and look at the public page.
+   Then ask for the opposite change and publish it.
 4. **Progress keeps arriving for more than a minute.** Send a request that takes the assistant
    a while (several changes, or a file) and check that the page keeps showing that work is
    going on, with no cut at 30 seconds.
@@ -181,6 +206,12 @@ First make sure that no page still links to it.
 
    Also check the next day that the scheduled run (`brigitte-le-roux-website-editor-sweep`)
    left no `error` event in the logs.
+
+6. **Replacing, deleting and restoring a file**, with a file made for the test. Publish it
+   with a link and open it in a browser. Attach a new version under the same name, accept the
+   replacement, publish, and check that the same address shows the new one in that browser.
+   Remove the link, accept the deletion, publish, and check that the address answers "not
+   found". Put the file back from the archive as above, then delete it again through the page.
 
 Logs hold action names, outcomes, durations and token counts, never messages, tokens or
 upload links.

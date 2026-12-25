@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanName, freeName } from '../../lib/files/names.mjs'
+import { cleanName, freeName, sameName } from '../../lib/files/names.mjs'
 
 test('cleanName removes spaces, accents and punctuation', () => {
   assert.equal(cleanName('Été à Paris (v2).pdf'), 'Ete-a-Paris-v2.pdf')
@@ -32,4 +32,10 @@ test('freeName treats names that differ only by accents as the same', () => {
 
 test('freeName keeps a free name and cleans it', () => {
   assert.equal(freeName('Mon fichier.pdf', new Set()), 'Mon-fichier.pdf')
+})
+
+test('two names are the same after cleaning, without regard to capitals', () => {
+  assert.ok(sameName('Résumé final.PDF', 'resume-final.pdf'))
+  assert.ok(sameName('MPs&Globalisation.xls', 'MPs-Globalisation.xls'))
+  assert.ok(!sameName('paper.pdf', 'paper-2.pdf'))
 })

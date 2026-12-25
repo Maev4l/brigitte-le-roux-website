@@ -151,12 +151,12 @@ test('a page with no French name yet is named by its own title', () => {
 test('a photo gives one change with both addresses, whatever the number of languages', () => {
   const edits = (text) => text.replace('https://brigitte-le-roux.com/data/photoweb.jpg', 'https://brigitte-le-roux.com/data/nouvelle.jpg');
   const { before, after } = maps({ 'home.fr.md': edits, 'home.en.md': edits });
-  const result = describeChanges({ before, after, photoUrls: { before: 'https://s/old.jpg', after: 'https://s/new.jpg' } });
+  const result = describeChanges({ before, after, photoUrls: { after: 'https://s/new.jpg' } });
   assert.equal(result.count, 1);
   const [change] = result.pages[0].locales[0].changes;
   assert.equal(change.kind, 'photo');
   assert.deepEqual(change.photo, {
-    before: { url: 'https://s/old.jpg', label: 'Photo actuelle', file: 'photoweb.jpg' },
+    before: { url: 'https://brigitte-le-roux.com/data/photoweb.jpg', label: 'Photo actuelle', file: 'photoweb.jpg' },
     after: { url: 'https://s/new.jpg', label: 'Nouvelle photo', file: 'nouvelle.jpg' },
   });
 });
@@ -173,20 +173,18 @@ test('added files are listed with the name they will have on the site', () => {
   const result = describeChanges({
     before: new Map(), after: new Map(),
     addedFiles: [{ id: 'f1', name: 'rapport-2.pdf', size: 1500000 }],
-    removedFiles: [{ id: 'f2', name: 'vieux.pdf', size: 2048 }],
   });
-  assert.equal(result.count, 2);
+  assert.equal(result.count, 1);
   const [files] = result.pages;
   assert.deepEqual([files.id, files.title, files.locales[0].locale, files.locales[0].label], ['files', 'Fichiers', null, '']);
   assert.deepEqual(files.locales[0].changes.map(({ kind, segments }) => [kind, segments]), [
     ['file', [{ op: 'ins', text: 'rapport-2.pdf (PDF, 1,5\u202fMo)' }]],
-    ['file', [{ op: 'del', text: 'vieux.pdf (PDF, 2\u202fKo)' }]],
   ]);
 });
 
 test('nothing changed gives an empty description', () => {
   const { before } = maps({ 'home.fr.md': (text) => text });
-  assert.deepEqual(describeChanges({ before, after: before }), { count: 0, pages: [] });
+  assert.deepEqual(describeChanges({ before, after: before }), { count: 0, pageCount: 0, pages: [] });
 });
 
 const random = (seed) => () => {
@@ -257,8 +255,8 @@ test('an added picture is an image with its preview, and has none without an add
 });
 
 test('a file of an unknown type is called a file', () => {
-  const [change] = fileChanges({ removedFiles: [{ name: 'ancien.doc', size: 12 }] });
-  assert.deepEqual(change.segments, [{ op: 'del', text: 'ancien.doc (Fichier, 12\u202fo)' }]);
+  const [change] = fileChanges({ addedFiles: [{ name: 'ancien.doc', size: 12 }] });
+  assert.deepEqual(change.segments, [{ op: 'ins', text: 'ancien.doc (Fichier, 12\u202fo)' }]);
 });
 
 // The list sits under the message that carries the file: both have to give the same figure.
@@ -294,13 +292,6 @@ test('the new home page photo is not listed a second time among the files', () =
   assert.equal(photo.before.file, 'photoweb.jpg');
 });
 
-test('a home page photo taken off the site is not listed a second time either', () => {
-  const { before, after } = maps({ 'home.fr.md': newPortrait });
-  const result = describeChanges({ before: after, after: before, removedFiles: [PHOTO] });
-  assert.equal(result.count, 1);
-  assert.equal(result.pages[0].locales[0].changes[0].photo.before.file, 'photo nouvelle.jpg (Image, 2\u202fKo)');
-});
-
 test('a reduced photo is listed among the files when the portrait did not change', () => {
   const [change] = fileChanges({ addedFiles: [PHOTO] });
   assert.equal(change.kind, 'file');
@@ -310,4 +301,69 @@ test('a reduced photo that the portrait change does not show is still listed', (
   const { before, after } = maps({ 'home.fr.md': newPortrait });
   const result = describeChanges({ before, after, addedFiles: [{ name: 'autre.jpg', size: 10, variant: 'photo.jpg' }] });
   assert.ok(result.pages.some(({ id }) => id === 'files'));
+});
+
+const REPLACED = { name: 'paper.pdf', size: 1_300_000, current: { size: 1_100_000 }, pages: ['Publications'] };
+const DELETED = { name: 'paper.pdf', size: 1_100_000 };
+const CANNOT_REPLACE = 'Une fois publié, ce remplacement ne peut pas être annulé.';
+
+test('UI-4, UI-5: a replaced file says what it replaces, where it is used and that it is final', () => {
+  const [change] = fileChanges({ replacedFiles: [REPLACED] });
+  assert.equal(change.kind, 'file');
+  assert.equal(change.label, 'Fichier remplacé');
+  assert.deepEqual(change.segments, [{ op: 'ins', text: 'paper.pdf (PDF, 1,3\u202fMo)' }]);
+  assert.deepEqual(change.facts, [
+    'Remplace la version en ligne (PDF, 1,1\u202fMo).',
+    "Page qui l'utilise : Publications.",
+    CANNOT_REPLACE,
+  ]);
+  assert.equal(change.photo, null);
+});
+
+test('UI-5: several pages are named together, and a file on no page says so', () => {
+  const [several] = fileChanges({ replacedFiles: [{ ...REPLACED, pages: ['Livres', 'Logiciels et données'] }] });
+  assert.equal(several.facts[1], "Pages qui l'utilisent : Livres, Logiciels et données.");
+  const [none] = fileChanges({ replacedFiles: [{ ...REPLACED, pages: [] }] });
+  assert.equal(none.facts[1], "Il n'est utilisé sur aucune page.");
+});
+
+test('UI-6: a replaced picture shows the current and the new one', () => {
+  const [change] = fileChanges({
+    replacedFiles: [{
+      name: 'nuage.png', size: 420_000, current: { size: 380_000 }, pages: ['Ateliers'],
+      pictures: { before: 'https://site/nuage.png', after: 'https://private/nuage' },
+    }],
+  });
+  assert.deepEqual(change.photo, {
+    name: 'nuage.png',
+    before: { url: 'https://site/nuage.png', label: 'Image actuelle', file: 'nuage.png (Image, 380\u202fKo)' },
+    after: { url: 'https://private/nuage', label: 'Nouvelle image', file: 'nuage.png (Image, 420\u202fKo)' },
+  });
+});
+
+test('UI-7: a deleted file is struck through, with why and that it is final', () => {
+  const [change] = fileChanges({ deletedFiles: [DELETED] });
+  assert.equal(change.kind, 'file');
+  assert.equal(change.label, 'Fichier supprimé');
+  assert.deepEqual(change.segments, [{ op: 'del', text: 'paper.pdf (PDF, 1,1\u202fMo)' }]);
+  assert.deepEqual(change.facts, [
+    "Il n'est plus utilisé sur aucune page.",
+    'Une fois publiée, cette suppression ne peut pas être annulée.',
+  ]);
+});
+
+test('UI-9: the files do not count as a page', () => {
+  const edits = (text) => text.replaceAll('731-E', '812-B');
+  const both = describeChanges({ ...maps({ 'home.fr.md': edits }), deletedFiles: [DELETED] });
+  assert.deepEqual([both.count, both.pageCount], [3, 1]);
+  const alone = describeChanges({ before: new Map(), after: new Map(), replacedFiles: [REPLACED] });
+  assert.deepEqual([alone.count, alone.pageCount], [1, 0]);
+});
+
+test('what is left of an unfinished publication keeps only the first fact of each file', () => {
+  const changes = fileChanges({ replacedFiles: [REPLACED], deletedFiles: [{ ...DELETED, name: 'old.pdf' }], unfinished: true });
+  assert.deepEqual(changes.map(({ facts }) => facts), [
+    ['Remplace la version en ligne (PDF, 1,1\u202fMo).'],
+    ["Il n'est plus utilisé sur aucune page."],
+  ]);
 });

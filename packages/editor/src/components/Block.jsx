@@ -3,8 +3,7 @@ import { ChangeList } from './ChangeList.jsx'
 import { Confirm } from './Confirm.jsx'
 import { SITE_URL } from './Header.jsx'
 import { Tick } from './Trace.jsx'
-import { isUndoing } from '../flow.js'
-import { amount, CONFIRM, RESULT } from '../words.js'
+import { amount, CONFIRM, PUBLISHED } from '../words.js'
 
 const DEPLOYMENT = {
   updating: 'Le site sera à jour dans une minute environ.',
@@ -46,49 +45,32 @@ export const Block = ({ state, working: work, problem, placing, deployment, acti
   }, [busy, panel?.error, state.version])
   if (!panel) return null
 
-  const undoing = isUndoing(panel.kind)
-  const run = (action) => {
+  const publish = () => {
     if (lock.current) return
     lock.current = true
     setSent(true)
     // The actions show their own failures; one that escapes them is a fault, logged, and must not lock the button.
-    new Promise((resolve) => resolve(action(state.version))).catch((error) => console.error(error)).finally(() => {
+    new Promise((resolve) => resolve(actions.publish(state.version))).catch((error) => console.error(error)).finally(() => {
       lock.current = false
       setSent(false)
     })
   }
-  const primary = undoing ? actions.undo : actions.publish
-
-  const problemLine = problem && <p className="notice" role="alert" id="block-problem">{problem}</p>
 
   if (panel.kind === 'published') {
-    const canUndo = panel.publication?.canUndo
-    const words = RESULT[panel.publication?.kind ?? 'publish']
-    const shown = deployment ?? 'updating'
+    // A publication of files only does not rebuild the site: there is nothing to wait for.
+    const shown = panel.pageCount === 0 ? 'updated' : (deployment ?? 'updating')
     return (
       <section className="block" aria-label="Changements">
         <div className="in result">
-          <h2 ref={heading} tabIndex={-1}>{shown !== 'failed' && <Tick />}{words.title}</h2>
+          <h2 ref={heading} tabIndex={-1}>{shown !== 'failed' && <Tick />}{PUBLISHED}</h2>
           <p className="sum" role="status">{amount(panel)}.{DEPLOYMENT[shown] && ` ${DEPLOYMENT[shown]}`}</p>
           {shown === 'failed' && <p className="alert" role="alert">{DEPLOY_FAILED}</p>}
           <div className="offer">
-            {canUndo && problemLine}
-            {canUndo && answering && <p className="note" id="block-wait">{words.wait}</p>}
             <div className="row">
               <a className="btn dark" href={SITE_URL} target="_blank" rel="noopener">Voir le site</a>
-              {canUndo && (
-                <button
-                  type="button" className="btn" disabled={answering}
-                  aria-describedby={describedBy(answering && 'block-wait', problem && 'block-problem')}
-                  onClick={actions.previewUndo}
-                >
-                  {words.action}
-                </button>
-              )}
             </div>
-            {canUndo && <p className="note">{words.note}</p>}
           </div>
-          {shown !== 'failed' && <p className="note">Si l'ancien texte apparaît encore, attendez un peu et actualisez la page.</p>}
+          {shown !== 'failed' && <p className="note">Si l'ancienne version apparaît encore, attendez un peu et actualisez la page.</p>}
         </div>
       </section>
     )
@@ -99,7 +81,7 @@ export const Block = ({ state, working: work, problem, placing, deployment, acti
     <section className="block" aria-label="Changements">
       <div className="in">
         <h2 ref={heading} tabIndex={-1}>{words.title}</h2>
-        <p className="sum">{amount(panel)}.{!undoing && " Rien n'est encore en ligne."}</p>
+        <p className="sum">{amount(panel)}. {words.online}</p>
         <ChangeList pages={panel.pages} />
       </div>
       {/* What happened to the last attempt is said here, next to the button that tries again. */}
@@ -112,7 +94,7 @@ export const Block = ({ state, working: work, problem, placing, deployment, acti
         {failed && (
           <>
             <h2 className="err" ref={failure} tabIndex={-1}>{words.failure}</h2>
-            <p className="keep">Rien n'a changé sur le site, et vos changements sont conservés. Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.</p>
+            <p className="keep">{words.failed(panel.count)}</p>
           </>
         )}
         {/* Always there: a screen reader may say nothing of a status that arrives already filled. */}
@@ -121,24 +103,26 @@ export const Block = ({ state, working: work, problem, placing, deployment, acti
             <p className="alert alert-updated">Le site a changé entre-temps. Vérifiez à nouveau les changements avant de publier.</p>
           )}
         </div>
-        {problemLine}
+        {problem && <p className="notice" role="alert" id="block-problem">{problem}</p>}
         {answering && <p className="note" id="block-wait">{words.wait}</p>}
         <div className="row">
           <div aria-live="polite">
             <button
               type="button" className={`btn go${working ? ' working' : ''}`} disabled={working || answering}
               aria-describedby={describedBy(answering && 'block-wait', problem && 'block-problem')}
-              onClick={() => run(primary)}
+              onClick={publish}
             >
-              {working ? words.running : panel.error ? 'Réessayer' : words.go}
+              {working ? words.running : panel.error && panel.kind === 'draft' ? 'Réessayer' : words.go}
             </button>
           </div>
-          <button type="button" className="link" disabled={working || answering} onClick={undoing ? actions.cancelUndo : () => setConfirming(true)}>
-            {words.quiet}
-          </button>
+          {words.quiet && (
+            <button type="button" className="link" disabled={working || answering} onClick={() => setConfirming(true)}>
+              {words.quiet}
+            </button>
+          )}
         </div>
       </div>
-      {confirming && (
+      {confirming && words.quiet && (
         <Confirm
           message="Abandonner tous les changements ? La conversation recommencera."
           confirmLabel="Tout abandonner"

@@ -5,7 +5,7 @@ import { useEditor } from './useEditor.js'
 const base = { version: 'v0', messages: [], attachments: [], busy: null, panel: null, limitReached: false }
 const user = (text) => ({ id: 'm1', from: 'user', text, files: [], failed: false })
 const answered = { ...base, version: 'v1', messages: [user('Bonjour'), { id: 'm2', from: 'assistant', text: 'Fait.', files: [], failed: false }] }
-const published = { ...base, version: 'v2', panel: { kind: 'published', count: 1, pages: [], error: null, notice: null, publication: { id: 'p1', at: 'x', kind: 'publish', canUndo: true } } }
+const published = { ...base, version: 'v2', panel: { kind: 'published', count: 1, pages: [], error: null, notice: null, publication: { id: 'p1', at: 'x' } } }
 
 const makeApi = (overrides = {}) => ({
   state: vi.fn(async () => base),
@@ -14,10 +14,7 @@ const makeApi = (overrides = {}) => ({
   sendMessage: vi.fn(async (_b, onEvent) => onEvent({ type: 'state', data: answered })),
   retry: vi.fn(async (onEvent) => onEvent({ type: 'state', data: answered })),
   publish: vi.fn(async (_b, onEvent) => onEvent({ type: 'state', data: published })),
-  undo: vi.fn(async () => {}),
   discard: vi.fn(async () => base),
-  previewUndo: vi.fn(async () => base),
-  cancelUndo: vi.fn(async () => base),
   deleteFile: vi.fn(async () => base),
   deployment: vi.fn(async () => ({ status: 'updating' })),
   ...overrides,
@@ -366,18 +363,11 @@ test('a publish that never left shows its problem in the panel, not under the ch
   expect(result.current.problem).toBeNull()
 })
 
-test('previewUndo, cancelUndo and undo failures are panel problems', async () => {
-  const api = makeApi({
-    previewUndo: vi.fn().mockRejectedValue(code('network')),
-    cancelUndo: vi.fn().mockRejectedValue(code('network')),
-    undo: vi.fn().mockRejectedValue(code('network')),
-  })
-  const { result } = await open(api)
-  for (const run of [() => result.current.actions.previewUndo(), () => result.current.actions.cancelUndo(), () => result.current.actions.undo('v0')]) {
-    await act(async () => { await run() })
-    expect(result.current.panelProblem).toMatch(/connexion à Internet/)
-    expect(result.current.problem).toBeNull()
-  }
+test('a published change can only be followed by another one: the actions publish and discard', async () => {
+  const { result } = await open()
+  expect(Object.keys(result.current.actions).sort()).toEqual(
+    ['attach', 'discard', 'publish', 'reload', 'removeFile', 'resumeFile', 'retry', 'saveSettings', 'send'],
+  )
 })
 
 test('a message refused while a file is still arriving shows the reason under the chat box, and a refused publish in the panel', async () => {
@@ -441,10 +431,10 @@ test('the problem goes away when a state arrives, and when the session ends or s
   expect(result.current.panelProblem).toBeTruthy()
   await act(async () => result.current.actions.discard())
   expect(result.current.panelProblem).toBeNull()
-  api.previewUndo.mockRejectedValueOnce(code('network')).mockRejectedValueOnce(code('session'))
-  await act(async () => result.current.actions.previewUndo())
+  api.discard.mockRejectedValueOnce(code('network')).mockRejectedValueOnce(code('session'))
+  await act(async () => result.current.actions.discard())
   expect(result.current.panelProblem).toBeTruthy()
-  await act(async () => result.current.actions.previewUndo())
+  await act(async () => result.current.actions.discard())
   expect(result.current.panelProblem).toBeNull()
   api.discard.mockRejectedValueOnce(code('network'))
   await act(async () => { await result.current.actions.discard(); result.current.signedIn() })

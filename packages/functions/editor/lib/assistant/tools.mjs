@@ -2,11 +2,12 @@ import { EditError } from '../content/errors.mjs';
 import { LISTS } from '../content/lists.mjs';
 import { parsePage } from '../content/page.mjs';
 import { SHARED_KEYS } from '../content/shared.mjs';
-import { apply, withdraw } from '../draft/replay.mjs';
-import { pagePath, sourceOf } from '../draft/operations.mjs';
+import { attachmentsFor, takePlace } from '../draft/attached.mjs';
+import { apply, replay, withdraw } from '../draft/replay.mjs';
+import { contentOf, pagePath } from '../draft/operations.mjs';
+import { usesOf } from '../draft/uses.mjs';
 import { typeOf } from '../files/types.mjs';
-import { LIST_LABELS, SHARED_LABELS, pageTitle } from '../panel/labels.mjs';
-import { DRAFT_FIRST } from '../publish/shared.mjs';
+import { LIST_LABELS, SHARED_LABELS, pageNames, pageTitle } from '../panel/labels.mjs';
 import { search } from './search.mjs';
 
 const LOCALES = ['fr', 'en'];
@@ -22,7 +23,7 @@ const target = {
 };
 const perLocale = (what) => ({ type: 'object', description: what, properties: { fr: { type: 'object' }, en: { type: 'object' } }, required: LOCALES });
 
-// The actions of the assistant. There is none to publish, undo or discard: only the buttons do.
+// The actions of the assistant. There is none to publish or discard: only the buttons do that.
 export const tools = [
   { name: 'list_pages', description: 'List every page of the site with its title, its address and its languages.', schema: object({}) },
   {
@@ -35,7 +36,7 @@ export const tools = [
     description: 'Search a text in all pages, in both languages, and in the shared texts. Ignores capitals and accents. Names every place.',
     schema: object({ query: text('The text to look for.') }, ['query']),
   },
-  { name: 'list_files', description: 'List the files on the site and the files the user attached: name, type and size. Never their content.', schema: object({}) },
+  { name: 'list_files', description: 'List the files on the site, with the pages that use each one, and the files the user attached: name, type and size. Never their content.', schema: object({}) },
   {
     name: 'replace_text',
     description: 'Replace an exact text of a page by another, per language. The text to replace must occur exactly once.',
@@ -78,11 +79,25 @@ export const tools = [
     schema: object({ fileId: text('Id of the attached file.'), alt: text('New description for screen readers; leave out to keep the old one.') }, ['fileId']),
   },
   {
+    name: 'replace_file',
+    description: 'Put an attached file in the place of a file of the site of the same name. The address stays the same, so no link changes. Only once the user has agreed or asked for it.',
+    schema: object({ fileId: text('Id of the attached file.'), name: text('Exact name of the file on the site.') }, ['fileId', 'name']),
+  },
+  {
+    name: 'delete_file',
+    description: 'Delete a file of the site that no page uses. Only once the user has agreed or asked for it.',
+    schema: object({ name: text('Exact name of the file on the site.') }, ['name']),
+  },
+  {
+    name: 'replace_attached_file',
+    description: 'Put an attached file in the place of one attached earlier under the same name and not published: it takes its name and its links, and the earlier one is thrown away. Only once the user has agreed or asked for it.',
+    schema: object({ fileId: text('Id of the new file.'), earlierId: text('Id of the file attached earlier.') }, ['fileId', 'earlierId']),
+  },
+  {
     name: 'withdraw_change',
     description: 'Take one change out of the draft again, by its id.',
     schema: object({ id: text('Id of the change, as shown with the draft.') }, ['id']),
   },
-  { name: 'show_undo', description: 'Show what undoing the last publication would change back. Nothing is undone until the user clicks.', schema: object({}) },
 ];
 
 const LABELS = {
@@ -92,7 +107,6 @@ const LABELS = {
   search: () => 'Je cherche dans le site…',
   list_files: () => 'Je regarde les fichiers…',
   withdraw_change: () => 'Je retire un changement…',
-  show_undo: () => "Je prépare l'aperçu…",
 };
 const PREPARING = () => 'Je prépare les changements…';
 
@@ -107,11 +121,15 @@ const summaryOf = (name, args) => {
     case 'add_entry': return labels?.added ?? 'Entrée ajoutée';
     case 'change_entry': return `${labels?.name ?? 'Liste'} : une entrée modifiée`;
     case 'remove_entry': return labels?.removed ?? 'Entrée supprimée';
+    case 'replace_file': return `Fichier remplacé : ${args.name}`;
+    case 'delete_file': return `Fichier supprimé : ${args.name}`;
     default: return 'Photo remplacée';
   }
 };
 
-const CHANGES = ['replace_text', 'set_shared_text', 'add_entry', 'change_entry', 'remove_entry', 'set_photo'];
+const CHANGES = [
+  'replace_text', 'set_shared_text', 'add_entry', 'change_entry', 'remove_entry', 'set_photo', 'replace_file', 'delete_file',
+];
 const ACTION_OF = { set_shared_text: 'set_shared' };
 
 const pageFiles = (content) => {
@@ -139,16 +157,13 @@ const sharedValues = (content) => {
 };
 
 // `session` holds the working copy of one reply: the content of `main`, the draft, and what is attached.
+// `gaveWay` collects the earlier files that the answer, once stored, throws away.
 export const makeActions = (session) => {
-  const content = () => {
-    const merged = new Map([...session.snapshot.files].map(([path, file]) => [path, sourceOf(file)]));
-    for (const [path, source] of session.files) merged.set(path, source);
-    return merged;
-  };
+  const content = () => contentOf(session);
 
   const context = () => ({
     siteFiles: new Set(session.site.map(({ name }) => name)),
-    attachments: new Map(session.attachments.map(({ id, name, photoSize }) => [id, { name, photoSize: photoSize ?? null }])),
+    attachments: attachmentsFor(session.attachments),
   });
 
   const keep = (next) => {
@@ -157,20 +172,35 @@ export const makeActions = (session) => {
     return next;
   };
 
+  // The draft knows the pages by their id; the assistant tells the user their names.
+  const inWords = (error) =>
+    error.code === 'file-in-use'
+      ? new EditError(error.code, error.message, { ...error.details, pages: pageNames(error.details.pages) })
+      : error;
+
   // A wrong type in the arguments of the model must come back as an error result.
   const guarded = (run) => {
     try {
       return run();
     } catch (error) {
-      if (error instanceof EditError) throw error;
+      if (error instanceof EditError) throw inWords(error);
       throw new EditError('bad-arguments', `The arguments are not valid: ${error.message}`);
     }
   };
 
   const change = (name, input) => {
     const operation = { action: ACTION_OF[name] ?? name, args: input, summary: summaryOf(name, input ?? {}) };
+    const used = usesOf(content());
     const added = keep(guarded(() => apply(session.snapshot, session.operations, operation, context()))).operations.at(-1);
-    return { ok: true, id: added.id, ...(added.args.identifier ? { identifier: added.args.identifier } : {}) };
+    const uses = usesOf(content());
+    // Said by the result, so that the user can be asked whether to delete them too.
+    const unused = session.site.map((file) => file.name).filter((file) => used.has(file) && !uses.has(file));
+    return {
+      ok: true,
+      id: added.id,
+      ...(added.args.identifier ? { identifier: added.args.identifier } : {}),
+      ...(unused.length ? { unused } : {}),
+    };
   };
 
   return {
@@ -206,10 +236,18 @@ export const makeActions = (session) => {
 
     search: ({ query } = {}) => ({ places: search(content(), query) }),
 
-    list_files: () => ({
-      site: session.site.map(({ name, size }) => ({ name, type: typeOf(name)?.label ?? null, size })),
-      attached: session.attachments.map(({ id, name, type, size, status }) => ({ id, name, type, size, status })),
-    }),
+    list_files: () => {
+      const uses = usesOf(content());
+      return {
+        site: session.site.map(({ name, size }) => ({
+          name,
+          type: typeOf(name)?.label ?? null,
+          size,
+          usedBy: pageNames(uses.get(name)),
+        })),
+        attached: session.attachments.map(({ id, name, type, size, status }) => ({ id, name, type, size, status })),
+      };
+    },
 
     ...Object.fromEntries(CHANGES.map((name) => [name, (input) => change(name, input)])),
 
@@ -218,13 +256,16 @@ export const makeActions = (session) => {
       return { ok: true };
     },
 
-    show_undo: async () => {
-      if (session.operations.length > 0) throw new EditError('draft-first', DRAFT_FIRST);
-      const view = await session.previewUndo();
-      // The preview is a restore when the last publication was itself undone. The first message of a conversation
-      // carries no publication notes, so without this the model would announce an undo above a button that puts content back.
-      const restore = view?.panel?.kind === 'restore' ? 'The last publication was already undone: this shows what would be put back online. ' : '';
-      return { ok: true, note: `${restore}What would change is now shown at the end of the conversation. Nothing changes on the site until the user clicks.` };
+    replace_attached_file: ({ fileId, earlierId } = {}) => {
+      const next = guarded(() => takePlace(session, { fileId, earlierId }));
+      // The changes made with the earlier file must hold with the new one: it may lack the reduced photo.
+      const { files, failed } = replay(session.snapshot, next.operations, { ...context(), attachments: attachmentsFor(next.attachments) });
+      if (failed.length) throw failed[0].error;
+      const { name } = next.attachments.find(({ id }) => id === fileId);
+      keep({ operations: next.operations, files });
+      session.attachments = next.attachments;
+      session.gaveWay.push({ fileId, earlierId, name });
+      return { ok: true, name };
     },
   };
 };

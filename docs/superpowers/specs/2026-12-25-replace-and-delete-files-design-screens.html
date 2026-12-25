@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mettre à jour mon site (mockup)</title>
+<style>
+@font-face{font-family:'Fraunces';src:url('/files/fraunces-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/fraunces-variable.woff2') format('woff2');font-weight:100 900}
+@font-face{font-family:'Bricolage Grotesque';src:url('/files/bricolage-grotesque-variable.woff2') format('woff2'),url('../../../packages/website/public/fonts/bricolage-grotesque-variable.woff2') format('woff2');font-weight:200 800}
+:root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--muted:#4a4138;--border:#c8bfad;--field:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;
+--display:'Fraunces',Georgia,serif;--ui:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:400 18px/1.55 var(--ui);display:flex;flex-direction:column;height:100vh}
+button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+
+/* Mockup controls: not part of the page */
+.mock{background:#24303a;color:#fff;padding:8px 20px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:500 14px/1.3 system-ui,sans-serif}
+.mock b{margin-right:6px}
+.mock button{background:#3a4954;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer;font:inherit}
+.mock button[aria-pressed=true]{background:#fff;color:#24303a}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 32px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.top .name{font:300 28px/1 var(--display);font-variation-settings:'opsz' 144;letter-spacing:-.02em}
+.top nav{display:flex;gap:28px;flex-wrap:wrap}
+.link{display:inline-flex;align-items:center;min-height:48px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border);background:none;border:0;padding:10px 0;cursor:pointer}
+.link:hover{text-decoration-color:var(--accent)}
+
+.log{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges}
+.col{width:100%;max-width:1184px;margin:0 auto;padding:32px 32px 28px}
+.turn{margin:0 0 30px}
+.turn p{margin:0 0 10px;max-width:75ch}
+.turn .who{font-weight:650;font-size:16px;margin:0 0 4px;color:var(--muted)}
+.me{display:flex;flex-direction:column;align-items:flex-end}
+.said{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:14px 18px;max-width:min(75ch,80%)}
+.file{background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:8px 16px;margin-top:10px;width:fit-content}
+.file small{display:block;color:var(--muted);font-size:16px}
+
+.block{background:var(--paper);border:1px solid var(--border);border-radius:6px;margin-top:-12px;margin-bottom:30px}
+.block .in{padding:26px 28px 8px}
+.block .in.result{padding:22px 28px 16px}
+.block h2{font:400 27px/1.2 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.015em;margin:0 0 4px}
+.block h2.err{color:var(--accent-dark)}
+.block p{max-width:75ch}
+.sum{color:var(--muted);margin:0 0 20px}
+.result .sum{color:var(--text);margin:0}
+.page{border-top:1px solid var(--border);padding:18px 0 10px}
+.page h3{font:650 18px/1.3 var(--ui);margin:0 0 10px}
+.langs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:4px 40px}
+.chg{margin:0 0 14px;min-width:0}
+.chg p{font:400 19px/1.5 var(--display);margin:0 0 6px;overflow-wrap:anywhere}
+.chg p.lang{font:400 16px/1.5 var(--ui);color:var(--muted);margin-bottom:2px}
+.chg p.fact{font:400 16px/1.5 var(--ui);color:var(--muted);margin:0}
+.chg+.chg{margin-top:18px}
+del{color:var(--muted);text-decoration-thickness:1.5px}
+ins{background:var(--ins);text-decoration:underline 1.5px var(--text);text-underline-offset:3px;padding:1px 4px;border-radius:3px;font-weight:600}
+.foot{border-top:1px solid var(--border);padding:14px 28px}
+.row{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.keep{margin:0 0 16px}
+.note{margin:12px 0 0;font-size:16px;color:var(--muted)}
+.btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font-weight:550;border:1px solid var(--field);background:var(--paper)}
+.btn.dark{background:var(--text);border-color:var(--text);color:#fff}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:60px;min-width:300px}
+.tick{color:var(--ok);vertical-align:-3px;margin-right:10px}
+.photos{display:flex;flex-wrap:wrap;gap:20px;margin:4px 0 14px}
+.photos figure{margin:0;width:180px}
+.pic{display:block;width:180px;height:180px;border:1px solid var(--border);border-radius:6px;background:#ddd8cc}
+figcaption{font:400 16px/1.4 var(--ui);color:var(--muted);margin-top:6px}
+
+.compose{border-top:1px solid var(--border);padding:16px 32px 18px}
+.compose>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;max-width:1120px;margin:0 auto}
+textarea{width:100%;height:116px;resize:none;background:#fff;border:1px solid var(--field);border-radius:6px;padding:12px 16px}
+textarea::placeholder{color:#6a6053}
+.side{display:flex;flex-direction:column;gap:8px}
+@media(max-width:899px){
+ .compose>div{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
+ .col{padding-left:20px;padding-right:20px}.block .in,.foot{padding-left:18px;padding-right:18px}.btn.go{width:100%;min-width:0}
+}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="mock"><b>Maquette, dessin approximatif</b>
+<button data-s="ask">1. La question</button>
+<button data-s="replace">2. Fichier remplacé</button>
+<button data-s="picture">3. Image remplacée</button>
+<button data-s="no">4. Réponse « non »</button>
+<button data-s="delete">5. Fichier supprimé</button>
+<button data-s="failed">6. Échec</button>
+<button data-s="published">7. Publié</button>
+<button data-s="unfinished">8. Publication à terminer</button>
+</div>
+
+<header class="top"><div class="name">Mettre à jour mon site</div>
+<nav><button class="link">Voir le site</button><button class="link">Réglages</button><button class="link">Se déconnecter</button></nav></header>
+
+<div class="log"><div class="col">
+
+<section data-in="ask replace failed published unfinished">
+ <div class="turn me"><p class="who">Vous</p><div class="said">Voici la nouvelle version de mon article.</div>
+ <div class="file">paper.pdf<small>PDF, 1,3 Mo</small></div></div>
+ <div class="turn"><p class="who">Assistant</p><p>Un fichier paper.pdf est déjà sur le site, à la page Publications. Voulez-vous le remplacer par celui-ci ?</p></div>
+</section>
+<section data-in="replace failed published unfinished">
+ <div class="turn me"><p class="who">Vous</p><div class="said">Oui</div></div>
+ <div class="turn"><p class="who">Assistant</p><p>C'est préparé : paper.pdf sera remplacé. Vous pouvez le vérifier ci-dessous, puis cliquer sur Publier.</p></div>
+</section>
+
+<section data-in="replace failed" class="block">
+ <div class="in"><h2>Ce qui va changer</h2><p class="sum">1 changement. Rien n'est encore en ligne.</p>
+  <div class="page"><h3>Fichiers</h3>
+   <div class="chg"><p class="lang">Fichier remplacé</p><p><ins>paper.pdf (PDF, 1,3 Mo)</ins></p>
+   <p class="fact">Remplace la version en ligne (PDF, 1,1 Mo).</p>
+   <p class="fact">Page qui l'utilise : Publications.</p>
+   <p class="fact">Une fois publié, ce remplacement ne peut pas être annulé.</p></div>
+  </div></div>
+ <div class="foot">
+  <div data-in="failed"><h2 class="err">La publication n'a pas abouti</h2><p class="keep">Rien n'a changé sur le site, et vos changements sont conservés. Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.</p></div>
+  <div class="row"><button class="btn go"><span data-in="replace">Publier</span><span data-in="failed">Réessayer</span></button><button class="link">Tout abandonner</button></div></div>
+</section>
+
+<section data-in="published" class="block"><div class="in result">
+ <h2><svg class="tick" viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>Publié</h2>
+ <p class="sum">1 changement. Le site est à jour.</p>
+ <div class="row" style="margin-top:16px"><button class="btn dark">Voir le site</button></div>
+ <p class="note">Si l'ancienne version apparaît encore, attendez un peu et actualisez la page.</p>
+</div></section>
+
+<section data-in="unfinished" class="block">
+ <div class="in"><h2>Ce qui reste à faire</h2><p class="sum">1 changement. Le reste est déjà en ligne.</p>
+  <div class="page"><h3>Fichiers</h3><div class="chg"><p class="lang">Fichier remplacé</p><p><ins>paper.pdf (PDF, 1,3 Mo)</ins></p>
+  <p class="fact">Remplace la version en ligne (PDF, 1,1 Mo).</p></div></div></div>
+ <div class="foot"><h2 class="err">La publication n'est pas terminée</h2>
+  <p class="keep">Le reste est en ligne, mais ce fichier n'a pas encore été mis à jour. Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.</p>
+  <div class="row"><button class="btn go">Terminer</button></div></div>
+</section>
+
+<section data-in="picture">
+ <div class="turn me"><p class="who">Vous</p><div class="said">Remplace l'ancienne image par celle-ci.</div><div class="file">nuage.png<small>Image, 420 Ko</small></div></div>
+ <div class="turn"><p class="who">Assistant</p><p>C'est préparé : nuage.png sera remplacée. Vous pouvez le vérifier ci-dessous, puis cliquer sur Publier.</p></div>
+ <div class="block"><div class="in"><h2>Ce qui va changer</h2><p class="sum">1 changement. Rien n'est encore en ligne.</p>
+  <div class="page"><h3>Fichiers</h3><div class="chg"><p class="lang">Fichier remplacé</p><p><ins>nuage.png (Image, 420 Ko)</ins></p>
+  <div class="photos"><figure><svg class="pic" viewBox="0 0 180 180" role="img" aria-label="Image actuelle"><g fill="#8d8371"><circle cx="60" cy="110" r="5"/><circle cx="80" cy="90" r="5"/><circle cx="95" cy="100" r="5"/><circle cx="120" cy="70" r="5"/></g></svg><figcaption>Image actuelle</figcaption></figure>
+  <figure><svg class="pic" viewBox="0 0 180 180" role="img" aria-label="Nouvelle image"><g fill="#4a4138"><circle cx="45" cy="125" r="5"/><circle cx="62" cy="108" r="5"/><circle cx="80" cy="92" r="5"/><circle cx="95" cy="98" r="5"/><circle cx="112" cy="74" r="5"/><circle cx="130" cy="60" r="5"/></g></svg><figcaption>Nouvelle image</figcaption></figure></div>
+  <p class="fact">Remplace la version en ligne (Image, 380 Ko).</p><p class="fact">Page qui l'utilise : Ateliers.</p><p class="fact">Une fois publié, ce remplacement ne peut pas être annulé.</p></div></div></div>
+  <div class="foot"><div class="row"><button class="btn go">Publier</button><button class="link">Tout abandonner</button></div></div></div>
+</section>
+
+<section data-in="no">
+ <div class="turn"><p class="who">Assistant</p><p>Un fichier article.pdf est déjà sur le site, à la page Publications. Voulez-vous le remplacer par celui-ci ?</p></div>
+ <div class="turn me"><p class="who">Vous</p><div class="said">Non, c'est un autre article. Ajoute-le à la page Recherches.</div></div>
+ <div class="turn"><p class="who">Assistant</p><p>C'est préparé. Pour garder les deux, le nouveau fichier s'appellera article-2.pdf sur le site.</p></div>
+ <div class="block"><div class="in"><h2>Ce qui va changer</h2><p class="sum">3 changements sur 1 page. Rien n'est encore en ligne.</p>
+  <div class="page"><h3>Recherches</h3><div class="langs">
+   <div class="chg"><p class="lang">Français, 1 endroit</p><p class="lang">Paragraphe ajouté</p><p><ins>Lire l'article (PDF)</ins></p></div>
+   <div class="chg" style="margin-top:0"><p class="lang">Anglais, 1 endroit</p><p class="lang">Paragraphe ajouté</p><p><ins>Read the article (PDF)</ins></p></div></div></div>
+  <div class="page"><h3>Fichiers</h3><div class="chg"><p class="lang">Nouveau fichier</p><p><ins>article-2.pdf (PDF, 900 Ko)</ins></p></div></div></div>
+  <div class="foot"><div class="row"><button class="btn go">Publier</button><button class="link">Tout abandonner</button></div></div></div>
+</section>
+
+<section data-in="delete">
+ <div class="turn me"><p class="who">Vous</p><div class="said">Le lien de l'article doit maintenant ouvrir paper-2.pdf.</div></div>
+ <div class="turn"><p class="who">Assistant</p><p>C'est préparé. Le fichier paper.pdf n'est plus utilisé sur aucune page. Voulez-vous aussi le supprimer du site ?</p></div>
+ <div class="turn me"><p class="who">Vous</p><div class="said">Oui</div></div>
+ <div class="turn"><p class="who">Assistant</p><p>C'est préparé : paper.pdf sera supprimé. Vous pouvez tout vérifier ci-dessous, puis cliquer sur Publier.</p></div>
+ <div class="block"><div class="in"><h2>Ce qui va changer</h2><p class="sum">3 changements sur 1 page. Rien n'est encore en ligne.</p>
+  <div class="page"><h3>Publications</h3><div class="langs">
+   <div class="chg"><p class="lang">Français, 1 endroit</p><p class="lang">Publication « Géométrie du champ » : PDF</p><p><del>/data/paper.pdf</del> <ins>/data/paper-2.pdf</ins></p></div>
+   <div class="chg" style="margin-top:0"><p class="lang">Anglais, 1 endroit</p><p class="lang">Publication « Geometry of the field » : PDF</p><p><del>/data/paper.pdf</del> <ins>/data/paper-2.pdf</ins></p></div></div></div>
+  <div class="page"><h3>Fichiers</h3><div class="chg"><p class="lang">Fichier supprimé</p><p><del>paper.pdf (PDF, 1,1 Mo)</del></p>
+   <p class="fact">Il n'est plus utilisé sur aucune page.</p>
+   <p class="fact">Une fois publiée, cette suppression ne peut pas être annulée.</p></div></div></div>
+  <div class="foot"><div class="row"><button class="btn go">Publier</button><button class="link">Tout abandonner</button></div></div></div>
+</section>
+
+</div></div>
+
+<form class="compose" onsubmit="return false"><div><textarea aria-label="Votre message" placeholder="Écrivez ici ce que vous voulez changer"></textarea>
+<div class="side"><button class="btn">Joindre un fichier</button><button class="btn dark">Envoyer</button></div></div></form>
+
+<script>
+const show = (state) => {
+  document.querySelectorAll('[data-in]').forEach((el) => { el.hidden = !el.dataset.in.split(' ').includes(state) })
+  document.querySelectorAll('[data-s]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === state)))
+  const log = document.querySelector('.log')
+  log.scrollTop = log.scrollHeight
+  location.hash = state
+}
+document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => show(b.dataset.s)))
+show(location.hash.slice(1) || 'replace')
+</script>
+</body>
+</html>

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { S3Client } from '@aws-sdk/client-s3'
 import { makeUploads } from '../../lib/files/uploads.mjs'
 import { planParts, MiB } from '../../lib/files/parts.mjs'
-import { namesOnceOnSite } from '../../lib/publish/shared.mjs'
 import { makeStateStore } from '../../lib/store/state.mjs'
 import { makeFakeBucket } from '../fakes/bucket.mjs'
 import { makeFakeS3 } from '../fakes/s3-client.mjs'
@@ -17,7 +16,7 @@ const setup = ({ siteFiles = [], pageSize } = {}) => {
   const records = makeFakeBucket()
   const store = makeStateStore({ bucket: records, now: () => new Date('2026-01-01T10:00:00Z') })
   const site = makeFakeSiteFiles(siteFiles)
-  const uploads = makeUploads({ client, bucket: 'private', store, siteFiles: site, formerNames: () => namesOnceOnSite(records) })
+  const uploads = makeUploads({ client, bucket: 'private', store, siteFiles: site })
   return { s3, store, records, uploads }
 }
 
@@ -46,13 +45,19 @@ test('start cleans the name, keeps it free and answers the plan', async () => {
   assert.deepEqual(state.attachments.map((a) => [a.name, a.status]), [['Ete-a-Paris-2.pdf', 'uploading'], ['ETE-A-PARIS-3.pdf', 'uploading']])
 })
 
-test('R31: start does not reuse a name that a publication placed or took off, which a cache may still serve', async () => {
+test('a name that was used earlier and is free can be used again', async () => {
   const { uploads, records } = setup()
-  records.seed('publications/p1.json', { id: 'p1', kind: 'publish', added: [{ fileId: 'a', name: 'rapport.pdf' }], removed: [] })
-  records.seed('publications/p2.json', { id: 'p2', kind: 'undo', added: [], removed: [{ fileId: 'a', name: 'Rapport.pdf' }, { fileId: 'b', name: 'ancien.pdf' }] })
-  assert.equal((await uploads.start({ name: 'rapport.pdf', size: 10, photoSize: null })).name, 'rapport-2.pdf')
-  assert.equal((await uploads.start({ name: 'ancien.pdf', size: 10, photoSize: null })).name, 'ancien-2.pdf')
-  assert.equal((await uploads.start({ name: 'neuf.pdf', size: 10, photoSize: null })).name, 'neuf.pdf')
+  records.seed('publications/p1.json', { id: 'p1', added: [{ fileId: 'a', name: 'paper.pdf' }], removed: [] })
+  assert.equal((await uploads.start({ name: 'paper.pdf', size: 10, photoSize: null })).name, 'paper.pdf')
+})
+
+test('deleteCopies deletes both private objects and leaves the attached file in the list', async () => {
+  const { s3, uploads, store } = setup()
+  const { id } = await uploads.start({ name: 'a.pdf', size: 10, photoSize: null })
+  for (const variant of ['original', 'photo.jpg']) s3.objects.set(`private/files/${id}/${variant}`, { size: 1 })
+  await uploads.deleteCopies(id)
+  assert.deepEqual([...s3.objects.keys()].filter((key) => key.includes(id)), [])
+  assert.equal((await store.read()).attachments.length, 1)
 })
 
 test('start refuses a type that is not accepted, with a French reason', async () => {
@@ -220,4 +225,16 @@ test('inspect gives the size and the first bytes of a private copy, or null when
   assert.equal(found.size, PDF.length)
   assert.equal(Buffer.from(found.bytes).toString(), PDF.toString())
   assert.equal(await uploads.inspect('f9', 'photo.jpg'), null)
+})
+
+test('start keeps the name of the computer of the user beside the free name', async () => {
+  const { uploads, store } = setup()
+  await uploads.start({ name: 'C:\\x\\Mon article.pdf', size: 10, photoSize: null })
+  // macOS sends an accented letter as two characters.
+  await uploads.start({ name: 'Re\u0301sume\u0301.pdf', size: 10, photoSize: null })
+  await uploads.start({ name: `${'a'.repeat(300)}.pdf`, size: 10, photoSize: null })
+  const { attachments } = await store.read()
+  assert.deepEqual([attachments[0].given, attachments[0].name], ['Mon article.pdf', 'Mon-article.pdf'])
+  assert.equal(attachments[1].given, 'R\u00e9sum\u00e9.pdf')
+  assert.equal(attachments[2].given.length, 255)
 })

@@ -82,7 +82,6 @@ test.each([
   ['their own message', two, three('user'), {}],
   ['a publication starting', { ...two, panel: draft }, { ...two, panel: draft }, { working: 'publish' }],
   ['a publication', { ...two, panel: draft }, { ...two, publications: [done], panel: null }, {}],
-  ['an undo to confirm', two, { ...two, panel: { ...draft, kind: 'undo' } }, {}],
 ])('%s goes to the end from anywhere', (_, first, then, props) => {
   const block = () => <section />
   const { container, rerender } = render(conversation(first, { block }))
@@ -271,12 +270,8 @@ test('an arriving answer with changes leaves the focus in the message box', () =
   expect(box).toHaveFocus()
 })
 
-test('the title of the block takes the focus for an undo to confirm and for a failure', () => {
-  const state = { ...two, panel: changes }
-  const { rerender } = render(shell({ state }))
-  rerender(shell({ state: { ...two, panel: { ...changes, kind: 'undo' } } }))
-  expect(screen.getByRole('heading', { name: 'Ce qui va revenir comme avant' })).toHaveFocus()
-  rerender(shell({ state }))
+test('the title of the block takes the focus for a failure', () => {
+  const { rerender } = render(shell({ state: { ...two, panel: changes } }))
   screen.getByRole('button', { name: 'Publier' }).focus()
   rerender(shell({ state: { ...two, panel: { ...changes, error: 'failed' } } }))
   expect(screen.getByRole('heading', { name: "La publication n'a pas abouti" })).toHaveFocus()
@@ -286,7 +281,7 @@ test('the result of a publication gets the focus, even from the message box', ()
   const state = { ...two, panel: changes }
   const { rerender } = render(shell({ state }))
   screen.getByRole('textbox', { name: 'Votre message' }).focus()
-  rerender(shell({ state: { ...two, publications: [done], panel: { ...changes, kind: 'published', publication: { id: 'p1', at: 'now', kind: 'publish', canUndo: true } } } }))
+  rerender(shell({ state: { ...two, publications: [done], panel: { ...changes, kind: 'published', publication: { id: 'p1', at: 'now' } } } }))
   expect(screen.getByRole('heading', { name: 'Publié' })).toHaveFocus()
 })
 
@@ -405,13 +400,13 @@ test('Réessayer is a button on its own line, outside the sentence', () => {
 
 const traces = (container) => [...container.querySelectorAll('.trace')]
 
+// A conversation stored by the earlier version may give a kind to a publication: it is not read.
 test.each([
-  ['publish', 'Publié · 6 changements sur 2 pages', 2],
-  ['undo', 'Publication annulée · 6 changements sur 2 pages', 2],
-  ['restore', 'Publication rétablie · 6 changements sur 2 pages', 2],
-  ['publish', 'Publié · 6 changements', null],
-])('the trace of a %s is one line without anything to click: %s', (kind, line, pageCount) => {
-  const publication = { id: 'p1', kind, count: 6, pageCount, at: 'now', after: '2' }
+  ['publication', {}, 'Publié · 6 changements sur 2 pages', 2],
+  ['publication stored with a kind', { kind: 'publish' }, 'Publié · 6 changements sur 2 pages', 2],
+  ['publication without a number of pages', { kind: 'restore' }, 'Publié · 6 changements', null],
+])('the trace of a %s is one line without anything to click', (_, stored, line, pageCount) => {
+  const publication = { id: 'p1', count: 6, pageCount, at: 'now', after: '2', ...stored }
   const { container } = render(conversation({ ...two, publications: [publication] }))
   const [trace] = traces(container)
   expect(trace.tagName).toBe('P')
@@ -423,28 +418,17 @@ test.each([
 test('publications stay where they happened, with one block for what comes next', () => {
   const messages = talk('user', 'assistant', 'user', 'assistant', 'user', 'assistant')
   const publications = [
-    { id: 'p1', kind: 'publish', count: 6, pageCount: 2, at: 'now', after: '2' },
-    { id: 'p2', kind: 'undo', count: 6, pageCount: 2, at: 'now', after: '4' },
+    { id: 'p1', count: 6, pageCount: 2, at: 'now', after: '2' },
+    { id: 'p2', count: 6, pageCount: 2, at: 'now', after: '4' },
   ]
   const { container } = render(shell({ state: { ...base, messages, publications, panel: changes } }))
   const lines = [...container.querySelectorAll('.said, .turn > p:not(.who), .block h2, .trace')].map((n) => n.textContent)
   expect(lines).toEqual([
     'm1', 'm2', 'Publié · 6 changements sur 2 pages',
-    'm3', 'm4', 'Publication annulée · 6 changements sur 2 pages',
+    'm3', 'm4', 'Publié · 6 changements sur 2 pages',
     'm5', 'm6', 'Ce qui va changer',
   ])
   expect(screen.getAllByRole('region', { name: 'Changements' })).toHaveLength(1)
-})
-
-test.each([
-  ['undo', 'Publication annulée'],
-  ['restore', 'Publication rétablie'],
-])('the result of an %s gets the focus on its title', (kind, title) => {
-  const confirming = { ...two, publications: [done], panel: { ...changes, kind } }
-  const { rerender } = render(shell({ state: confirming }))
-  const publication = { id: 'p2', at: 'now', kind, canUndo: true }
-  rerender(shell({ state: { ...two, publications: [done, { ...done, id: 'p2', kind }], panel: { ...changes, kind: 'published', publication } } }))
-  expect(screen.getByRole('heading', { name: title })).toHaveFocus()
 })
 
 test.each([

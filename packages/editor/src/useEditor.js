@@ -27,7 +27,7 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
   const [placing, setPlacing] = useState(null)
   const [pending, setPending] = useState(null)
   const [problem, setProblem] = useState(null)
-  // What went wrong with a publication, an undo or a discard is shown with the changes, where the user clicked.
+  // What went wrong with a publication or a discard is shown with the changes, where the user clicked.
   const [panelProblem, setPanelProblem] = useState(null)
   const [runningKind, setRunningKind] = useState(null)
   const [deployment, setDeployment] = useState(null)
@@ -312,10 +312,7 @@ export const useEditor = ({ api, auth, upload = defaultUpload }) => {
     send,
     retry: () => run((options) => api.retry(onEvent, options), 'answer'),
     publish: (version) => run((options) => api.publish({ version }, onEvent, options), 'publish'),
-    undo: (version) => run((options) => api.undo({ version }, onEvent, options), 'publish'),
     discard: () => panelCall(() => api.discard()),
-    previewUndo: () => panelCall(() => api.previewUndo()),
-    cancelUndo: () => panelCall(() => api.cancelUndo()),
     reload: load,
     attach,
     removeFile,

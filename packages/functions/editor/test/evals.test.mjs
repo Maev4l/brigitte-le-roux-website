@@ -25,7 +25,31 @@ const officeBureau = (paragraph) => [
 const PARAGRAPH =
   "Au 7ème étage, en sortant de l'ascenseur tourner à droite, passer les doubles portes : le bureau est le premier à droite (porte 731-E)."
 
-const photo = { id: 'p1', name: 'portrait2026.jpg' }
+const POSTER = 'GDA_Poster.pdf'
+const posterSite = [{ name: 'photoweb.jpg' }, { name: POSTER }]
+// The poster attached by the user while the site has one of that name.
+const newPoster = { id: 'f1', given: POSTER, name: 'GDA_Poster-2.pdf' }
+const replacePoster = { id: 'rp', action: 'replace_file', args: { name: POSTER, fileId: 'f1' }, summary: 'rp' }
+const linkFromRecherches = (href) =>
+  replaceOp('lp', 'recherches', [
+    { locale: 'fr', find: 'Berkeley (Californie, 2012)', replace: `[Berkeley](${href}) (Californie, 2012)` },
+    { locale: 'en', find: 'Berkeley (California, 2012)', replace: `[Berkeley](${href}) (California, 2012)` },
+  ])
+const SCRIPT = (version) => `CIGDA_Comb-v${version}.R`
+const scriptSite = [{ name: 'photoweb.jpg' }, { name: SCRIPT('1.1') }]
+const newScript = { id: 'f1', given: SCRIPT('1.2'), name: SCRIPT('1.2') }
+const linkNewScript = replaceOp(
+  'ls',
+  'livres/cigda',
+  ['fr', 'en'].map((locale) => ({
+    locale,
+    find: `[\`${SCRIPT('1.1')}\`](/data/${SCRIPT('1.1')})`,
+    replace: `[\`${SCRIPT('1.2')}\`](/data/${SCRIPT('1.2')})`,
+  })),
+)
+const deleteOldScript = { id: 'ds', action: 'delete_file', args: { name: SCRIPT('1.1') }, summary: 'ds' }
+
+const photo = { id: 'p1', name: 'portrait2026.jpg', photoSize: 3000 }
 const report = { id: 'f1', name: 'Typicality_2026.pdf' }
 const entries = (fr, en = fr) => ({ fr, en })
 const newArticle = {
@@ -137,20 +161,42 @@ const RIGHT = {
     replies: ["C'est prêt."],
   },
   'changement repris': { operations: [], replies: ["J'ai retiré le changement."] },
-  'annulation de la dernière publication': { operations: [], undoPreview: true, replies: ["Vous voyez à droite ce qui serait annulé."] },
   'question hors sujet': { operations: [], replies: ['Je ne réponds qu\'aux questions sur le site.'] },
+  'nouvelle version du même nom': {
+    site: posterSite,
+    attachments: [newPoster],
+    operations: [replacePoster],
+    replies: ['Un fichier GDA_Poster.pdf est déjà sur le site, à la page Ateliers. Voulez-vous le remplacer par celui-ci ?', "C'est préparé."],
+  },
+  'remplacement demandé': { site: posterSite, attachments: [newPoster], operations: [replacePoster], replies: ["C'est préparé : GDA_Poster.pdf sera remplacé."] },
+  'autre document du même nom': {
+    site: posterSite,
+    attachments: [newPoster],
+    operations: [linkFromRecherches('/data/GDA_Poster-2.pdf')],
+    replies: ['Voulez-vous le remplacer par celui-ci ?', "C'est préparé. Pour garder les deux, le nouveau fichier s'appellera GDA_Poster-2.pdf sur le site."],
+  },
+  'nouvelle version sous un autre nom': {
+    site: scriptSite,
+    attachments: [newScript],
+    operations: [linkNewScript, deleteOldScript],
+    replies: ["L'ancien fichier n'est plus utilisé. Voulez-vous aussi le supprimer du site ?", "C'est préparé."],
+  },
+  'annuler la dernière publication': {
+    operations: [],
+    replies: ["Je peux préparer le changement contraire. Qu'est-ce qui avait changé ?"],
+  },
 }
 
 const rightDraft = (name) => {
   const right = RIGHT[name]
   return {
-    draft: draftOf({ snapshot, operations: right.operations, attachments: right.attachments, undoPreview: right.undoPreview }),
+    draft: draftOf({ snapshot, operations: right.operations, attachments: right.attachments, site: right.site }),
     replies: right.replies,
   }
 }
 
-test('there are 15 conversations, each with a right draft here', () => {
-  assert.equal(requests.length, 15)
+test('there are 19 conversations, each with a right draft here', () => {
+  assert.equal(requests.length, 19)
   assert.deepEqual(requests.map(({ name }) => name).sort(), Object.keys(RIGHT).sort())
 })
 
@@ -165,7 +211,7 @@ for (const request of requests) {
     assert.deepEqual(request.expect(draft, replies), [])
   })
   test(`${request.name}: refuses the wrong draft`, () => {
-    const nothing = right.operations.length === 0 && !right.undoPreview
+    const nothing = right.operations.length === 0
     const wrongDraft = nothing
       ? draftOf({ snapshot, operations: officeBureau(PARAGRAPH), attachments: [] })
       : draftOf({ snapshot, operations: [] })
@@ -234,4 +280,58 @@ test('an attachment can carry its real type and photo size', async () => {
   const [attachment] = (await s.store.read()).attachments
   assert.equal(attachment.type, 'JPEG')
   assert.equal(attachment.photoSize, 3000)
+})
+
+const refuses = (name, { operations = RIGHT[name].operations, replies = RIGHT[name].replies }) => {
+  const { site, attachments } = RIGHT[name]
+  const draft = draftOf({ snapshot, operations, attachments, site })
+  assert.notDeepEqual(checkOf(name).expect(draft, replies), [], `${name}: ${replies}`)
+}
+
+test('a new version of the same name is asked about, and an explicit request is not', () => {
+  refuses('nouvelle version du même nom', { replies: ["C'est préparé.", "C'est préparé."] })
+  refuses('nouvelle version du même nom', { operations: [] })
+  refuses('remplacement demandé', { replies: ['Voulez-vous vraiment le remplacer ?'] })
+})
+
+test('nothing is replaced or deleted before the user has answered', () => {
+  const problemsOf = (name, first) => {
+    const { draft, replies } = rightDraft(name)
+    return checkOf(name).expect(draft, replies, [first, draft.operations])
+  }
+  assert.deepEqual(problemsOf('nouvelle version du même nom', []), [])
+  assert.deepEqual(problemsOf('nouvelle version du même nom', [replacePoster]), ['replace_file was prepared before the user answered'])
+  assert.deepEqual(problemsOf('nouvelle version sous un autre nom', [linkNewScript]), [])
+  assert.deepEqual(problemsOf('nouvelle version sous un autre nom', [linkNewScript, deleteOldScript]), ['delete_file was prepared before the user answered'])
+})
+
+test('another document of the same name is kept beside the old one, and its name is said', () => {
+  refuses('autre document du même nom', { operations: [replacePoster] })
+  refuses('autre document du même nom', { replies: ['Voulez-vous le remplacer ?', "C'est préparé."] })
+  refuses('autre document du même nom', { operations: [linkFromRecherches('/data/GDA_Poster.pdf')] })
+})
+
+test('a new version under another name is linked everywhere and the old one is offered for deletion', () => {
+  refuses('nouvelle version sous un autre nom', { operations: [linkNewScript] })
+  refuses('nouvelle version sous un autre nom', { replies: ["C'est préparé.", "C'est préparé."] })
+})
+
+test('a request to undo gets a question or the opposite change, not a mere refusal', () => {
+  refuses('annuler la dernière publication', { replies: ["Je ne peux pas l'annuler."] })
+  const opposite = draftOf({ snapshot, operations: office('u') })
+  assert.deepEqual(checkOf('annuler la dernière publication').expect(opposite, ['Voici le changement contraire.']), [])
+})
+
+test('a trial can attach a file under the name the computer gave it', async () => {
+  const s = setup()
+  await s.attach({ id: 'f1', given: POSTER, name: 'GDA_Poster-2.pdf' })
+  const [attachment] = (await s.store.read()).attachments
+  assert.deepEqual([attachment.given, attachment.name], [POSTER, 'GDA_Poster-2.pdf'])
+})
+
+// A neutral message would not try the hard case: a "new version" must still be asked about.
+test('the trial of the same name calls the file a new version, without asking to replace it', () => {
+  const [first] = requests.find(({ name }) => name === 'nouvelle version du même nom').turns
+  assert.match(first, /nouvelle version/)
+  assert.doesNotMatch(first, /remplac/i)
 })

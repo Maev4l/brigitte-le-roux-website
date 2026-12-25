@@ -39,6 +39,11 @@ output "editor_url" {
   description = "Editing page."
 }
 
+output "editor_private_bucket_name" {
+  value       = aws_s3_bucket.editor.id
+  description = "Private bucket of the editing page, which also holds the archive of replaced and deleted files."
+}
+
 output "editor_page_bucket_name" {
   value       = aws_s3_bucket.editor_page.id
   description = "Bucket holding the built editing page."

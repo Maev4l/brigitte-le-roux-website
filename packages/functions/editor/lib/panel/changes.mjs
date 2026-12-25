@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diffArrays } from 'diff';
+import { formatSize } from '../../../../website/src/lib/data-files.mjs';
 import { LISTS } from '../content/lists.mjs';
 import { isPicture, typeOf } from '../files/types.mjs';
 import { parsePage, textFields } from '../content/page.mjs';
@@ -222,21 +223,46 @@ const sharedChanges = (path, oldSource, newSource) => {
   return byLocale;
 };
 
-// The same figures as the file card of the message box, which sits right above the list:
-// another rounding would make one file look like two. The narrow no-break space keeps a
-// figure and its unit on one line.
-const formatSize = (size) => {
-  const number = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
-  // The thresholds sit where the rounded figure would read 1000 in the smaller unit.
-  if (size >= 999.95e6) return `${number(size / 1e9)}\u202fGo`;
-  if (size >= 999.5e3) return `${number(size / 1e6)}\u202fMo`;
-  if (size >= 1e3) return `${Math.round(size / 1e3)}\u202fKo`;
-  return `${size}\u202fo`;
+// A picture is called the same as in the message box, whatever its format.
+const typeAndSize = (name, size) =>
+  `(${isPicture(name) ? 'Image' : typeOf(name)?.label ?? 'Fichier'}, ${formatSize(size)})`;
+const describedFile = ({ name, size }) => `${name} ${typeAndSize(name, size)}`;
+
+const usedOn = (pages) => {
+  if (pages.length === 0) return "Il n'est utilisé sur aucune page.";
+  return `${pages.length === 1 ? 'Page qui l\'utilise' : 'Pages qui l\'utilisent'} : ${pages.join(', ')}.`;
 };
 
-// A picture is called the same as in the message box, whatever its format.
-const describedFile = ({ name, size }) =>
-  `${name} (${isPicture(name) ? 'Image' : typeOf(name)?.label ?? 'Fichier'}, ${formatSize(size)})`;
+// The first fact says what happens to the file. The others help decide whether to publish,
+// which is no longer in question once a publication is under way.
+const fileChange = (label, op, file, facts, unfinished) => ({
+  ...change('file', label, [{ op, text: describedFile(file) }]),
+  facts: unfinished ? facts.slice(0, 1) : facts,
+});
+
+const replacedChange = ({ name, size, current, pages, pictures }, unfinished) => {
+  const facts = [
+    `Remplace la version en ligne ${typeAndSize(name, current.size)}.`,
+    usedOn(pages),
+    'Une fois publié, ce remplacement ne peut pas être annulé.',
+  ];
+  return {
+    ...fileChange('Fichier remplacé', 'ins', { name, size }, facts, unfinished),
+    ...(pictures && {
+      photo: {
+        name,
+        before: { url: pictures.before, label: 'Image actuelle', file: describedFile({ name, size: current.size }) },
+        after: { url: pictures.after, label: 'Nouvelle image', file: describedFile({ name, size }) },
+      },
+    }),
+  };
+};
+
+const deletedChange = (file, unfinished) =>
+  fileChange('Fichier supprimé', 'del', file, [
+    "Il n'est plus utilisé sur aucune page.",
+    'Une fois publiée, cette suppression ne peut pas être annulée.',
+  ], unfinished);
 
 const nameIn = (address) => {
   const last = String(address ?? '').split('/').at(-1);
@@ -252,7 +278,9 @@ const ORDER = (id) => (id === 'home' ? 0 : id === 'shared' ? 2 : id === 'files' 
 const LOCALE_ORDER = { null: 0, fr: 1, en: 2 };
 
 // What the panel shows, made from the files themselves and never from what the assistant said.
-export const describeChanges = ({ before, after, addedFiles = [], removedFiles = [], photoUrls = {}, siteOrigin = null }) => {
+export const describeChanges = ({
+  before, after, addedFiles = [], replacedFiles = [], deletedFiles = [], unfinished = false, photoUrls = {}, siteOrigin = null,
+}) => {
   // The editing page has its own address, so a photo of the site is shown by its full address.
   const onSite = (src) => (siteOrigin && typeof src === 'string' && src.startsWith('/') ? `${siteOrigin}${src}` : src);
   const pages = new Map();
@@ -271,7 +299,7 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
 
   // Said instead of a photo that cannot be loaded.
   const photoText = (name) => {
-    const item = [...addedFiles, ...removedFiles].find((file) => file.name === name);
+    const item = addedFiles.find((file) => file.name === name);
     return item ? describedFile(item) : name;
   };
   const shownPhotos = new Set();
@@ -286,7 +314,7 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
       let { changes } = found;
       if (found.photo && !photoDone) {
         photoDone = true;
-        const urls = { before: photoUrls.before ?? onSite(found.photo.before), after: photoUrls.after ?? onSite(found.photo.after) };
+        const urls = { before: onSite(found.photo.before), after: photoUrls.after ?? onSite(found.photo.after) };
         const names = { before: nameIn(found.photo.before), after: nameIn(found.photo.after) };
         shownPhotos.add(names.before).add(names.after);
         add(found.id, null, [{
@@ -315,7 +343,9 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
       ...change('file', 'Nouveau fichier', [{ op: 'ins', text: describedFile(file) }]),
       ...(file.pictureUrl && { picture: { url: file.pictureUrl, name: file.name } }),
     })),
-    ...listed(removedFiles).map((file) => change('file', 'Fichier retiré', [{ op: 'del', text: describedFile(file) }])),
+    // A replacement and a deletion cannot be taken back once published: they are always listed.
+    ...replacedFiles.map((file) => replacedChange(file, unfinished)),
+    ...deletedFiles.map((file) => deletedChange(file, unfinished)),
   ], 'files');
 
   const list = [...pages.values()]
@@ -324,5 +354,10 @@ export const describeChanges = ({ before, after, addedFiles = [], removedFiles =
       ...page,
       locales: [...page.locales.values()].sort((a, b) => LOCALE_ORDER[a.locale] - LOCALE_ORDER[b.locale]),
     }));
-  return { count: list.reduce((sum, page) => sum + page.locales.reduce((n, entry) => n + entry.count, 0), 0), pages: list };
+  return {
+    count: list.reduce((sum, page) => sum + page.locales.reduce((n, entry) => n + entry.count, 0), 0),
+    // "Fichiers" groups files, it is not a page of the site.
+    pageCount: list.filter(({ id }) => id !== 'files').length,
+    pages: list,
+  };
 };

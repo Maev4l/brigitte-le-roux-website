@@ -26,7 +26,7 @@ test('read returns an empty state when nothing is stored, without writing', asyn
     { ...state, updatedAt: undefined },
     {
       messages: [], modelMessages: [], attachments: [], operations: [],
-      busy: null, placed: [], publishing: null, publications: [], undoPreview: false, showPublished: false, updatedAt: undefined,
+      busy: null, placed: [], publishing: null, publications: [], showPublished: false, updatedAt: undefined,
     },
   )
   assert.equal(bucket.objects.size, 0)
@@ -237,4 +237,29 @@ test('R2: a write landing between the staleness check and the reset is kept', as
   const store = makeStateStore({ bucket: racing, now: c.now })
   assert.equal((await store.openIfStale()).messages.length, 2)
   assert.equal((await seedStore.read()).messages.length, 2)
+})
+
+test('an unfinished publication or an undo to confirm of the earlier version is dropped', async () => {
+  const { store, bucket, c } = setup()
+  bucket.seed('state.json', {
+    messages: [], modelMessages: [], attachments: [], operations: [], busy: null, publications: [],
+    placed: [{ fileId: 'f1', variant: 'original', name: 'rapport.pdf', etag: 'e' }],
+    undoPreview: true, publishFailed: true, showPublished: false,
+    publishing: { id: 'p1', kind: 'undo', place: [], takeOff: [] },
+    updatedAt: c.now().toISOString(),
+  })
+  const state = await store.read()
+  assert.equal(state.publishing, null)
+  assert.equal(state.publishFailed, false)
+  // Its pages may be online: a file still listed here would be taken off the site.
+  assert.deepEqual(state.placed, [])
+  assert.equal('undoPreview' in state, false)
+})
+
+test('an unfinished publication of this version is kept', async () => {
+  const { store } = setup()
+  await store.update((state) => ({ ...state, publishing: { id: 'p1', place: [] }, publishFailed: true }))
+  const state = await store.read()
+  assert.deepEqual(state.publishing, { id: 'p1', place: [] })
+  assert.equal(state.publishFailed, true)
 })

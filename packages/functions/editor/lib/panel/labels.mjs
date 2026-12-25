@@ -19,6 +19,12 @@ export const PAGE_TITLES = {
 // A page added later is named by its own title until it gets a name here.
 export const pageTitle = (id, title) => PAGE_TITLES[id] ?? (title ? `Page « ${title} »` : `Page ${id}`);
 
+// The same name where the sentence already says that it is a page.
+export const pageName = (id, title) => pageTitle(id, title).replace(/^Page (?=[\p{Lu}«])/u, '');
+
+// The names of the pages that use a file, as `usesOf` gives them.
+export const pageNames = (pages = []) => pages.map(({ id, title }) => pageName(id, title));
+
 export const LOCALE_LABELS = { fr: 'Français', en: 'Anglais' };
 export const localeLabel = (locale) => LOCALE_LABELS[locale] ?? '';
 

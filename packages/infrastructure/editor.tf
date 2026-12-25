@@ -127,6 +127,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "editor" {
       days_after_initiation = 7
     }
   }
+
+  # Replaced and deleted files stay recoverable for a year, then go: the bucket
+  # is not versioned, so expiry removes them for good.
+  rule {
+    id     = "delete-old-archives"
+    status = "Enabled"
+    filter {
+      prefix = "archives/"
+    }
+    expiration {
+      days = 365
+    }
+  }
 }
 
 # The page uploads files straight to the bucket with signed links.
@@ -214,6 +227,7 @@ module "editor" {
     PORT                     = "8080"
     PRIVATE_BUCKET           = aws_s3_bucket.editor.id
     SITE_BUCKET              = aws_s3_bucket.site.id
+    SITE_DISTRIBUTION_ID     = aws_cloudfront_distribution.site.id
     SITE_ORIGIN              = "https://${var.domain_name}"
     GITHUB_REPO              = "Maev4l/brigitte-le-roux-website"
     GITHUB_APP_SECRETS_PARAM = "brigitte-le-roux-website.github-app-secrets"
@@ -303,6 +317,34 @@ data "aws_iam_policy_document" "editor" {
     ]
     resources = ["${aws_s3_bucket.editor.arn}/*"]
   }
+  # The archive is the only way back after a replacement or a deletion, and the
+  # bucket is not versioned: the function, reachable from the internet, must not
+  # be able to erase it. Expiry by the lifecycle rule is not affected.
+  statement {
+    sid       = "KeepArchives"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.editor.arn}/archives/*"]
+  }
+  # Writing over an archived file erases it too: only a write conditional on the
+  # key being free is left. The multipart calls that start a copy and send its
+  # parts take no such condition, and create no object by themselves.
+  statement {
+    sid       = "KeepArchivesFromOverwrite"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.editor.arn}/archives/*"]
+    condition {
+      test     = "Null"
+      variable = "s3:if-none-match"
+      values   = ["true"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "s3:ObjectCreationOperation"
+      values   = ["true"]
+    }
+  }
   statement {
     sid       = "SiteBucketList"
     effect    = "Allow"
@@ -318,11 +360,21 @@ data "aws_iam_policy_document" "editor" {
     sid    = "SiteBucketData"
     effect = "Allow"
     actions = [
+      # To archive a file, and because S3 requires it to replace or delete only
+      # a given version of it. These files are public anyway.
+      "s3:GetObject",
       "s3:PutObject",
       "s3:DeleteObject",
       "s3:AbortMultipartUpload",
     ]
     resources = ["${aws_s3_bucket.site.arn}/data/*"]
+  }
+  # A replaced or deleted file must not be served from CloudFront's copies.
+  statement {
+    sid       = "ClearSiteCache"
+    effect    = "Allow"
+    actions   = ["cloudfront:CreateInvalidation"]
+    resources = [aws_cloudfront_distribution.site.arn]
   }
 }
 

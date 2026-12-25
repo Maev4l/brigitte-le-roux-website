@@ -11,7 +11,7 @@ import { SignIn } from '../components/SignIn.jsx'
 import { states } from './states/index.js'
 
 const noop = () => {}
-const actions = { publish: noop, discard: noop, previewUndo: noop, cancelUndo: noop, undo: noop }
+const actions = { publish: noop, discard: noop }
 
 const saved = async () => null
 

@@ -292,7 +292,7 @@
       "name": "Publish Button",
       "kind": "button",
       "refersTo": "button-go",
-      "description": "The one red button, on the left of the block after the last change, that publishes, undoes or restores a publication.",
+      "description": "The one red button, on the left of the block after the last change, that publishes, or finishes a publication.",
       "html": "<button class=\"ds-btn ds-go\">Publier</button>",
       "css": ":root{--bg:#f3ede1;--paper:#fbf8f1;--text:#1a1612;--text-muted:#4a4138;--border:#c8bfad;--field-border:#8d8371;--accent:#b22222;--accent-dark:#8f1a1a;--ins:#f3d9c8;--ok:#2f5d3a;--placeholder:#6a6053;--font-display:Fraunces,Georgia,serif;--font-ui:\"Bricolage Grotesque\",ui-sans-serif,system-ui,sans-serif}.ds-btn{min-height:54px;padding:12px 24px;border-radius:6px;cursor:pointer;font:550 18px/1.55 var(--font-ui);border:1px solid var(--field-border);background:var(--paper);color:var(--text)}.ds-btn:hover{background:#fff}.ds-btn:focus-visible{outline:3px solid var(--text);outline-offset:2px}.ds-btn:active{background:var(--bg)}.ds-btn[disabled]{opacity:.5;cursor:default}.ds-go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;font-size:21px;min-height:60px;min-width:300px}.ds-go:hover,.ds-go:active{background:var(--accent-dark)}@media (max-width:899px){.ds-go{width:100%;min-width:0}}"
     },
@@ -366,7 +366,7 @@
     "rules": [
       {
         "name": "The One Red Button Rule",
-        "body": "Vermillion fills exactly one control, the one that publishes, undoes or restores a publication; it sits on the left of the block, after the last change and away from \"Envoyer\", and there is never a second. Problems are written in Vermillion Deep text, never shown as red buttons or red fills.",
+        "body": "Vermillion fills exactly one control, the one that publishes, or finishes a publication; it sits on the left of the block, after the last change and away from \"Envoyer\", and there is never a second. Problems are written in Vermillion Deep text, never shown as red buttons or red fills.",
         "section": "colors"
       },
       {
@@ -387,7 +387,7 @@
     ],
     "dos": [
       "**Do** take colours and fonts from the public site's theme (`--bg` #f3ede1, `--text` #1a1612, `--accent` #b22222, Fraunces, Bricolage Grotesque) and keep the editor's copy in step with it.",
-      "**Do** keep vermillion (#b22222) for the single button that publishes, undoes or restores a publication, on the left of the block after the last change.",
+      "**Do** keep vermillion (#b22222) for the single button that publishes, or finishes a publication, on the left of the block after the last change.",
       "**Do** set text that will appear on the public site in Fraunces, and the interface in Bricolage Grotesque.",
       "**Do** keep body text at 18px, nothing under 16px, and every control at least 48px high.",
       "**Do** raise surfaces with paper (#fbf8f1) and a 1px rule (#c8bfad), never a shadow.",
@@ -397,10 +397,15 @@
     ],
     "donts": [
       "**Don't** add a second red button, or fill anything else with vermillion: problems are vermillion-deep text (#8f1a1a).",
-      "**Don't** add shadows, gradients, icons, badges or status chips; the tick before a finished publication (\"Publié\", \"Publication annulée\", \"Publication rétablie\") is the only pictogram.",
+      "**Don't** add shadows, gradients, icons, badges or status chips; the tick before a finished publication (\"Publié\") is the only pictogram.",
       "**Don't** introduce a radius other than 6px for ordinary surfaces (8px windows over the page, 3px insertion).",
       "**Don't** give the block of changes a scroll of its own, or let a bar stick over the conversation.",
       "**Don't** put two dark buttons in the same region: each of the composer, the block, a sign-in step and a window has one dark (or red) choice, and the others are plain buttons or text links."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "30dfbb1a5160a0366cd264865a922d514d7d2b85d796121ceeeb8f06ecacba5d"
   }
 }

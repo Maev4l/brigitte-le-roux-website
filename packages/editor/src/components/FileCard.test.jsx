@@ -71,3 +71,8 @@ test('a file the function holds but nobody sends is stopped, with no Reprendre',
   expect(screen.queryByRole('button', { name: /Reprendre/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Retirer article.pdf' })).toBeInTheDocument()
 })
+
+test.each([false, true])('UI-2: the name is shown as the computer of the user sent it (sent: %s)', (sent) => {
+  const { container } = render(<FileCard file={{ ...pdf, name: 'Mon article été.pdf' }} sent={sent} />)
+  expect(container.querySelector('.file span').firstChild.textContent).toBe('Mon article été.pdf')
+})

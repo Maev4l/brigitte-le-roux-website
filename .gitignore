@@ -11,7 +11,7 @@ packages/editor/dist/
 # Lambda ZIP artefacts
 packages/functions/*/dist/
 
-# Site binaries — canonical store is S3 (populated locally by hand, uploaded by `yarn frontend:deploy`).
+# Site binaries — canonical store is S3 (populated locally by hand, uploaded one at a time by `make frontend-upload`).
 # These files are NOT tracked in git: some exceed GitHub's 100 MB per-file hard limit, and the
 # build/deploy pipeline already treats S3 as the source of truth. See AGENTS.md for the recovery
 # procedure if `public/` needs to be repopulated from S3.

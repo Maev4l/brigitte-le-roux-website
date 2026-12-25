@@ -22,13 +22,27 @@ Quelques phrases pour commencer :
 4. « Ajoute à la page Recherches une phrase sur mon nouveau projet. »
 5. « Corrige la faute dans le titre de la page Ateliers. »
 
-## Annuler
+## Remplacer ou supprimer un fichier
 
-Après une publication, cliquez sur « Annuler cette publication » (ou demandez-le dans la
-conversation). La conversation montre ce qui sera remis comme avant, et rien ne change tant
-que vous n'avez pas cliqué sur « Annuler la publication ». On ne peut pas annuler tant qu'il
-reste des changements non publiés : publiez-les ou abandonnez-les d'abord. Une publication
-annulée peut être remise en ligne avec « Rétablir cette publication ».
+Joignez la nouvelle version d'un fichier sous le même nom : l'assistant vous demande s'il
+doit remplacer celui du site. Si vous répondez oui, le fichier garde son nom et son adresse.
+Si vous répondez non, le nouveau est mis en ligne sous un nom voisin.
+
+Quand un fichier n'est plus utilisé sur aucune page, l'assistant vous propose de le supprimer.
+Vous pouvez aussi le demander vous-même.
+
+Comme le reste, rien ne change avant que vous cliquiez sur « Publier ».
+
+## Revenir en arrière
+
+Une publication ne s'annule pas. Demandez le changement contraire, puis publiez-le. Pour un
+fichier remplacé ou supprimé, joignez de nouveau l'ancien, ou demandez à la personne qui
+s'occupe du site : elle peut le remettre pendant un an.
+
+## Si la publication n'est pas terminée
+
+La page affiche « Ce qui reste à faire » : cliquez sur « Terminer ». Tant que ce n'est pas
+fait, rien d'autre ne peut être publié.
 
 ## La touche Entrée
 

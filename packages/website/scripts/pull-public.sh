@@ -4,12 +4,12 @@ set -euo pipefail
 # Sync the canonical binary content (PDFs, data files, photos) from the
 # production S3 bucket into local public/data/.
 #
-# Direction: S3 → local. To push local → S3, use `yarn deploy`.
+# Direction: S3 → local. To push one local file → S3, use `yarn upload <name>`.
 #
 # Multi-writer workflow:
 #   1. `bash scripts/pull-public.sh`  — pull any changes since your last sync
 #   2. Edit files in public/data/ locally as needed
-#   3. `yarn deploy`                  — build + push public/ + invalidate CDN
+#   3. `yarn upload <name>`           — send one file of public/data/ + invalidate CDN
 #
 # Always pull before editing. The script uses `aws s3 sync`'s default mtime
 # comparison (S3 LastModified vs local mtime), so concurrent writers' updates

@@ -1,10 +1,10 @@
 import { emptyState } from './home.js'
 import { say } from './conversation.js'
 
-const seg = (op, text) => ({ op, text })
+export const seg = (op, text) => ({ op, text })
 const office = (lead, tail = '') => [seg('same', `${lead} `), seg('del', '731-E'), seg('same', ' '), seg('ins', '812-B'), seg('same', tail)]
 const text = (id, segments, label = '') => ({ id, kind: 'text', label, segments, photo: null })
-const locale = (code, label, changes) => ({ locale: code, label, count: changes.length, changes })
+export const locale = (code, label, changes) => ({ locale: code, label, count: changes.length, changes })
 
 const home = {
   id: 'home',
@@ -88,15 +88,6 @@ const filesPage = {
   ])],
 }
 
-const flip = { del: 'ins', ins: 'del', same: 'same' }
-const reverse = (page) => ({
-  ...page,
-  locales: page.locales.map((loc) => ({
-    ...loc,
-    changes: loc.changes.map((c) => ({ ...c, label: c.label === 'Paragraphe supprimé' ? 'Paragraphe rétabli' : c.label, segments: c.segments.map((s) => ({ ...s, op: flip[s.op] })) })),
-  })),
-})
-
 const panel = (extra = {}) => {
   const pages = extra.pages ?? [home, bureau]
   return { kind: 'draft', count: 6, error: null, notice: null, publication: null, ...extra, pages, pageCount: extra.pageCount ?? pages.length }
@@ -112,19 +103,11 @@ const answer = say('m4', 'assistant', "C'est prêt : les publications s'ajoutent
 const freshAnswer = say('m4', 'assistant', "C'est prêt. Vérifiez ci-dessous.")
 
 const withPanel = (p, more = {}) => ({ ...emptyState, version: 'dev', messages: thread, panel: p, ...more })
-const done = { id: 'pub', at: '2026-12-21T10:00:00Z', kind: 'publish', canUndo: true }
-const traceOf = ({ id, kind, at }) => ({ id, kind, count: 6, pageCount: 2, at, after: 'm2' })
+export const done = { id: 'pub', at: '2026-12-21T10:00:00Z' }
+const traceOf = ({ id, at }) => ({ id, count: 6, pageCount: 2, at, after: 'm2' })
 // The result shows no list, only how much was published.
-const resultOf = (publication, earlier = []) =>
-  withPanel(panel({ kind: 'published', publication, pages: [], pageCount: 2 }), {
-    publications: [...earlier, publication].map(traceOf),
-  })
-const published = resultOf(done)
+const published = withPanel(panel({ kind: 'published', publication: done, pages: [], pageCount: 2 }), { publications: [traceOf(done)] })
 const long = panel({ count: 14, pages: [home, bureau, ...more] })
-
-const undone = { id: 'und', at: '2026-12-21T11:00:00Z', kind: 'undo', canUndo: true }
-const restored = { id: 'res', at: '2026-12-21T12:00:00Z', kind: 'restore', canUndo: true }
-const reversed = [reverse(home), reverse(bureau)]
 
 export default [
   { id: 'pret', label: 'Changements : prêt', props: { state: withPanel(panel()), progress: null, text: '' } },
@@ -158,17 +141,6 @@ export default [
   { id: 'publie', label: 'Changements : publié', props: { state: published, deployment: 'updating', progress: null, text: '' } },
   { id: 'publie-a-jour', label: 'Changements : publié, site à jour', props: { state: published, deployment: 'updated', progress: null, text: '' } },
   { id: 'publie-echec-site', label: 'Changements : publié, site en échec', props: { state: published, deployment: 'failed', progress: null, text: '' } },
-  {
-    id: 'annulation', label: 'Changements : annulation',
-    props: { state: withPanel(panel({ kind: 'undo', pages: reversed }), { publications: [traceOf(done)] }), progress: null, text: '' },
-  },
-  { id: 'annulation-echec', label: 'Changements : annulation en échec', props: { state: withPanel(panel({ kind: 'undo', error: 'failed', pages: reversed })), progress: null, text: '' } },
-  { id: 'annule', label: 'Changements : annulée après coup', props: { state: resultOf(undone, [done]), deployment: 'updating', progress: null, text: '' } },
-  {
-    id: 'retablissement', label: 'Changements : remise en ligne à confirmer',
-    props: { state: withPanel(panel({ kind: 'restore' }), { publications: [traceOf(done), traceOf(undone)] }), progress: null, text: '' },
-  },
-  { id: 'retabli', label: 'Changements : remise en ligne faite', props: { state: resultOf(restored, [done, undone]), deployment: 'updated', progress: null, text: '' } },
   {
     id: 'publie-puis-demande', label: 'Changements : nouvelle demande après coup',
     // The publication emptied the draft, so only what the new request changes is listed.

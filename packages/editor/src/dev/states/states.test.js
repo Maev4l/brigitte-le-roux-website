@@ -29,3 +29,26 @@ test('after a publication, a new request shows only its own changes', () => {
   expect(state.panel.pages.map((p) => p.title)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Publication ${n}`))
   expect(state.messages.at(-1).text).toBe("C'est prêt. Vérifiez ci-dessous.")
 })
+
+const byId = (id) => states.find((s) => s.id === id)?.props.state
+
+test('every case of replaced, deleted and unfinished files can be looked at', () => {
+  const ids = states.map((s) => s.id)
+  for (const id of ['fichier-question', 'fichier-remplace', 'image-remplacee', 'fichier-autre-nom', 'fichier-supprime', 'fichier-echec', 'fichier-publie', 'a-terminer', 'a-terminer-plusieurs']) {
+    expect(ids, id).toContain(id)
+  }
+})
+
+test('UI-3: the assistant asks before replacing, and names the page', () => {
+  const said = byId('fichier-question').messages.map((m) => m.text)
+  expect(said).toContain('Un fichier paper.pdf est déjà sur le site, à la page Publications. Voulez-vous le remplacer par celui-ci ?')
+})
+
+test('UI-8: the assistant says the name of the new file, which is in the list', () => {
+  const { messages, panel } = byId('fichier-autre-nom')
+  expect(messages.map((m) => m.text)).toContain("C'est préparé. Pour garder les deux, le nouveau fichier s'appellera article-2.pdf sur le site.")
+  expect([panel.count, panel.pageCount]).toEqual([3, 1])
+  const added = panel.pages.find((p) => p.id === 'files').locales[0].changes[0]
+  expect(added.label).toBe('Nouveau fichier')
+  expect(added.segments[0].text).toContain('article-2.pdf')
+})

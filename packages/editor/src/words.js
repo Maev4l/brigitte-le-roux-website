@@ -1,32 +1,18 @@
-// What the page says about a publication and its undoing, in one place so that the result,
-// the trace and the block to confirm never name the same thing differently.
+// What the page says about a publication, in one place so that the result, the trace and the
+// block to confirm never name the same thing differently.
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`
 
 // A publication recorded without its number of pages says only what it knows.
 export const amount = ({ count, pageCount }) => {
   const changes = plural(count, 'changement', 'changements')
-  return pageCount == null ? changes : `${changes} sur ${plural(pageCount, 'page', 'pages')}`
+  // Without a page changed (files only) there is no number of pages worth saying.
+  return pageCount ? `${changes} sur ${plural(pageCount, 'page', 'pages')}` : changes
 }
 
-// A publication and a restored one put something online: both are undone in the same words.
-const undoable = {
-  action: 'Annuler cette publication',
-  note: "Le site reviendra comme avant. Vous verrez d'abord ce qui change.",
-  wait: 'Attendez la fin de la réponse pour annuler cette publication.',
-}
+const AGAIN = 'Réessayez dans un instant. Si cela se reproduit, contactez le responsable du site.'
 
-// Once done, by kind of publication: `action` is what reverses it.
-export const RESULT = {
-  publish: { title: 'Publié', ...undoable },
-  undo: {
-    title: 'Publication annulée',
-    action: 'Rétablir cette publication',
-    note: "La publication sera remise en ligne. Vous verrez d'abord ce qui change.",
-    wait: 'Attendez la fin de la réponse pour rétablir cette publication.',
-  },
-  restore: { title: 'Publication rétablie', ...undoable },
-}
+export const PUBLISHED = 'Publié'
 
 // Before it is done, by kind of panel.
 export const CONFIRM = {
@@ -34,24 +20,21 @@ export const CONFIRM = {
     title: 'Ce qui va changer',
     go: 'Publier',
     running: 'Publication en cours…',
+    online: "Rien n'est encore en ligne.",
     failure: "La publication n'a pas abouti",
+    failed: () => `Rien n'a changé sur le site, et vos changements sont conservés. ${AGAIN}`,
     wait: 'Attendez la fin de la réponse pour publier.',
     quiet: 'Tout abandonner',
   },
-  undo: {
-    title: 'Ce qui va revenir comme avant',
-    go: 'Annuler la publication',
-    running: 'Annulation en cours…',
-    failure: "L'annulation n'a pas abouti",
-    wait: 'Attendez la fin de la réponse pour annuler la publication.',
-    quiet: 'Ne rien changer',
-  },
-  restore: {
-    title: 'Ce qui va être remis en ligne',
-    go: 'Rétablir la publication',
-    running: 'Rétablissement en cours…',
-    failure: "Le rétablissement n'a pas abouti",
-    wait: 'Attendez la fin de la réponse pour rétablir la publication.',
-    quiet: 'Ne rien changer',
+  // The pages are online and some files are not: it can only be finished, so nothing offers to give up.
+  unfinished: {
+    title: 'Ce qui reste à faire',
+    go: 'Terminer',
+    running: 'Publication en cours…',
+    online: 'Le reste est déjà en ligne.',
+    failure: "La publication n'est pas terminée",
+    failed: (count) =>
+      `Le reste est en ligne, mais ${count > 1 ? "ces fichiers n'ont" : "ce fichier n'a"} pas encore été mis à jour. ${AGAIN}`,
+    wait: 'Attendez la fin de la réponse pour terminer.',
   },
 }

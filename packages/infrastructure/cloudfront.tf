@@ -23,6 +23,21 @@ resource "aws_cloudfront_function" "rewrite_index" {
   code    = file("${path.module}/cloudfront-site-function.js")
 }
 
+# A file under /data/ can be replaced under the same name, so browsers must ask
+# again before reusing their copy (an unchanged file answers "not modified").
+# Only viewers receive this header: CloudFront goes on keeping its own copies.
+resource "aws_cloudfront_response_headers_policy" "site_data" {
+  name = "${var.bucket_name}-site-data"
+
+  custom_headers_config {
+    items {
+      header   = "Cache-Control"
+      value    = "no-cache"
+      override = true
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -46,6 +61,23 @@ resource "aws_cloudfront_distribution" "site" {
 
     # AWS managed: CachingOptimized — deploys invalidate /* so freshness is guaranteed.
     cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.rewrite_index.arn
+    }
+  }
+
+  # Same as the default behavior, plus the header that makes browsers revalidate.
+  ordered_cache_behavior {
+    path_pattern               = "/data/*"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    target_origin_id           = "s3-origin"
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.site_data.id
 
     function_association {
       event_type   = "viewer-request"

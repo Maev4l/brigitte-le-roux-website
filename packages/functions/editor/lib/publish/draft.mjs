@@ -1,23 +1,11 @@
+import { attachmentsFor } from '../draft/attached.mjs'
 import { replay } from '../draft/replay.mjs'
-import { sourceOf } from '../draft/operations.mjs'
+import { contentOf, fileStatesOf, portraitName, sourcesOf } from '../draft/operations.mjs'
 import { isPicture, typeOf } from '../files/types.mjs'
+import { dataNamesIn, usesOf } from '../draft/uses.mjs'
 import { describeChanges } from '../panel/changes.mjs'
-import { dataNamesIn, privatePhotoUrls, versionOf } from './shared.mjs'
-
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-// Makes the links in the operations follow a file that got a new name.
-export const renameLinks = (value, from, to) => {
-  if (typeof value === 'string') {
-    const pattern = new RegExp(`(/data/)(?:${escape(from)}|${escape(encodeURIComponent(from))})(?![\\w%-]|\\.\\w)`, 'g')
-    return value.replace(pattern, (_, prefix) => `${prefix}${encodeURIComponent(to)}`)
-  }
-  if (Array.isArray(value)) return value.map((item) => renameLinks(item, from, to))
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renameLinks(item, from, to)]))
-  }
-  return value
-}
+import { pageNames } from '../panel/labels.mjs'
+import { versionOf } from './shared.mjs'
 
 // Above this, the list of changes would wait for a long download.
 const PREVIEW_LIMIT = 10 * 1024 * 1024
@@ -44,6 +32,20 @@ export const makeDraft = ({ store, repository, siteFiles, uploads, newId, siteOr
       ? { ...item, pictureUrl: await uploads.viewLink(item.fileId, item.variant) }
       : item
 
+  // Both pictures of a replacement, whatever their size: it cannot be taken back, so the user must see them.
+  const describedReplacement = async ({ name, size, current, fileId, variant, ready }, uses) => ({
+    name,
+    size,
+    current,
+    pages: pageNames(uses.get(name)),
+    ...(ready && isPicture(name) && {
+      pictures: {
+        before: `${siteOrigin ?? ''}/data/${encodeURIComponent(name)}`,
+        after: await uploads.viewLink(fileId, variant),
+      },
+    }),
+  })
+
   const currentDraft = async () => {
     const head = await repository.head()
     const snapshot = await repository.snapshot(head)
@@ -51,7 +53,7 @@ export const makeDraft = ({ store, repository, siteFiles, uploads, newId, siteOr
     const site = await siteFiles.list()
     const context = {
       siteFiles: new Set(site.map(({ name }) => name)),
-      attachments: new Map(state.attachments.map((a) => [a.id, { name: a.name, photoSize: a.photoSize ?? null }])),
+      attachments: attachmentsFor(state.attachments),
     }
     const { files, failed } = replay(snapshot, state.operations, context)
     if (failed.length) await dropFailed(failed)
@@ -59,38 +61,81 @@ export const makeDraft = ({ store, repository, siteFiles, uploads, newId, siteOr
     const failedIds = new Set(failed.map(({ operation }) => operation.id))
     const operations = state.operations.filter(({ id }) => !failedIds.has(id))
     const photoIds = new Set(operations.filter(({ action }) => action === 'set_photo').map(({ args }) => args.fileId))
+    const { replaced, deleted } = fileStatesOf(operations)
+
+    const before = sourcesOf(snapshot.files)
+    const drafted = contentOf({ snapshot, files })
+    const portrait = portraitName(drafted)
+
+    // How an attached file goes to the site under `name`: the home page takes the reduced photo.
+    const copyOf = (a, name, reduced) => ({
+      fileId: a.id,
+      variant: reduced ? 'photo.jpg' : 'original',
+      name,
+      size: reduced ? a.photoSize : a.size,
+      contentType: reduced ? 'image/jpeg' : typeOf(name)?.contentType ?? 'application/octet-stream',
+      ready: a.status === 'ready',
+    })
 
     const linked = new Set()
     for (const [path, source] of files) for (const name of dataNamesIn(source, path)) linked.add(name)
+    // A file that replaces another goes under the name of that one, never as a new file.
+    const replacing = new Set(replaced.values())
     const place = state.attachments
-      .filter((a) => linked.has(a.name))
-      .map((a) => {
-        const photo = photoIds.has(a.id)
-        return {
-          fileId: a.id,
-          variant: photo ? 'photo.jpg' : 'original',
-          name: a.name,
-          size: photo ? a.photoSize : a.size,
-          contentType: photo ? 'image/jpeg' : typeOf(a.name)?.contentType ?? 'application/octet-stream',
-          ready: a.status === 'ready',
-        }
-      })
+      .filter((a) => linked.has(a.name) && !replacing.has(a.id))
+      .map((a) => copyOf(a, a.name, photoIds.has(a.id)))
 
-    const before = new Map([...files.keys()].map((path) => [path, sourceOf(snapshot.files.get(path))]))
-    const photoUrls = await privatePhotoUrls(place, uploads)
-    const addedFiles = await Promise.all(place.map(withPreview))
-    const changes = describeChanges({ before, after: files, addedFiles, photoUrls, siteOrigin })
+    // From the listing made just now, so that a file changed on the site gives another version.
+    const onSite = new Map(site.map((file) => [file.name, file]))
+    const replace = [...replaced].map(([name, fileId]) => {
+      const attachment = state.attachments.find(({ id }) => id === fileId)
+      const { etag, size } = onSite.get(name)
+      return { ...copyOf(attachment, name, photoIds.has(fileId) || portrait === name), current: { etag, size } }
+    })
+    const remove = [...deleted].map((name) => {
+      const { etag, size } = onSite.get(name)
+      return { name, etag, size }
+    })
+
+    // A new home page photo is not on the site: the panel shows the private copy.
+    const photos = [...place, ...replace].filter(({ variant }) => variant === 'photo.jpg')
+    const photo = photos.find(({ name }) => name === portrait) ?? photos[0]
+    const photoUrls = photo ? { after: await uploads.viewLink(photo.fileId, photo.variant) } : {}
+
+    const uses = replace.length ? usesOf(drafted) : new Map()
+    const changes = describeChanges({
+      before,
+      after: files,
+      addedFiles: await Promise.all(place.map(withPreview)),
+      replacedFiles: await Promise.all(replace.map((item) => describedReplacement(item, uses))),
+      deletedFiles: remove,
+      photoUrls,
+      siteOrigin,
+    })
     return {
       head,
       snapshot,
       operations,
       files,
       place,
+      replace,
+      remove,
       failed: failed.map(({ operation }) => ({ id: operation.id, summary: operation.summary })),
       changes,
-      version: versionOf({ files, place, takeOff: [] }),
+      version: versionOf({ files, place, replace, remove }),
     }
   }
 
-  return { currentDraft }
+  // What a publication that is online has still to do with files of the site.
+  const describeLeft = async ({ replace, remove }) =>
+    describeChanges({
+      before: new Map(),
+      after: new Map(),
+      replacedFiles: await Promise.all(replace.map((item) => describedReplacement(item, new Map()))),
+      deletedFiles: remove,
+      unfinished: true,
+      siteOrigin,
+    })
+
+  return { currentDraft, describeLeft }
 }

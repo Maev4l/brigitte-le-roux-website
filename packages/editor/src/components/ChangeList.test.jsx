@@ -90,3 +90,46 @@ test('every frame has its size before its picture is there', () => {
   const css = readFileSync('src/styles/block.css', 'utf8')
   expect(css).toMatch(/\.picture \{[^}]*width: 180px; height: 180px;[^}]*object-fit: scale-down;/)
 })
+
+const fileChange = (op, label, extra = {}) => ({
+  id: 'r1', kind: 'file', label, photo: null,
+  segments: [{ op, text: 'paper.pdf (PDF, 1,3\u202fMo)' }],
+  ...extra,
+})
+
+test.each([
+  ['ins', 'Fichier remplacé', ['Remplace la version en ligne (PDF, 1,1\u202fMo).', "Page qui l'utilise : Publications.", 'Une fois publié, ce remplacement ne peut pas être annulé.']],
+  ['del', 'Fichier supprimé', ["Il n'est plus utilisé sur aucune page.", 'Une fois publiée, cette suppression ne peut pas être annulée.']],
+])('UI-4, UI-5, UI-7: the facts of a file are shown under it, in order (%s)', (op, label, facts) => {
+  render(<ChangeList pages={listOf(fileChange(op, label, { facts }))} />)
+  const text = document.querySelector(op).closest('p')
+  expect(screen.getByText(label).nextElementSibling).toBe(text)
+  const shown = [...document.querySelectorAll('p.fact')]
+  expect(shown.map((p) => p.textContent)).toEqual(facts)
+  expect(text.nextElementSibling).toBe(shown[0])
+})
+
+test('UI-6: a replaced picture shows both pictures, named by the file, with its text and facts', () => {
+  const photo = {
+    name: 'nuage.png',
+    before: { url: '/old.png', label: 'Image actuelle', file: 'nuage.png (Image, 380\u202fKo)' },
+    after: { url: '/new.png', label: 'Nouvelle image', file: 'nuage.png (Image, 420\u202fKo)' },
+  }
+  render(<ChangeList pages={listOf(fileChange('ins', 'Fichier remplacé', { photo, facts: ["Page qui l'utilise : Ateliers."] }))} />)
+  expect(screen.getByRole('img', { name: 'Image actuelle, nuage.png' })).toHaveAttribute('src', '/old.png')
+  expect(screen.getByRole('img', { name: 'Nouvelle image, nuage.png' })).toHaveAttribute('src', '/new.png')
+  const text = document.querySelector('ins').closest('p')
+  const pictures = document.querySelector('.photos')
+  expect(text.nextElementSibling).toBe(pictures)
+  expect(pictures.nextElementSibling).toHaveClass('fact')
+})
+
+test('a photo of a page has no empty line of text above it', () => {
+  render(<ChangeList pages={listOf(photoChange({ url: '/old.jpg' }, { url: '/new.jpg' }))} />)
+  expect(document.querySelector('.chg > p:not(.lang)')).toBeNull()
+})
+
+test('a fact is small and muted, in the font of the interface', () => {
+  const css = readFileSync('src/styles/block.css', 'utf8')
+  expect(css).toMatch(/\.chg p\.fact \{ font: 400 16px\/1\.5 var\(--font-ui\); color: var\(--text-muted\); margin: 0; \}/)
+})

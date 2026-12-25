@@ -37,7 +37,7 @@ export const makeFakeS3 = ({ pageSize = 1000, onCopyPart } = {}) => {
         NextPartNumberMarker: truncated ? String(page.at(-1)[0]) : undefined,
       }
     },
-    UploadPartCopyCommand: async ({ Bucket, Key, UploadId, PartNumber, CopySource, CopySourceRange }) => {
+    UploadPartCopyCommand: async ({ Bucket, Key, UploadId, PartNumber, CopySource, CopySourceRange, CopySourceIfMatch }) => {
       const upload = uploads.get(UploadId)
       if (!upload || upload.bucket !== Bucket || upload.key !== Key) throw failure('NoSuchUpload', 404)
       if (PartNumber < 1 || PartNumber > 10000) throw failure('InvalidArgument', 400)
@@ -45,10 +45,15 @@ export const makeFakeS3 = ({ pageSize = 1000, onCopyPart } = {}) => {
       stats.maxInFlight = Math.max(stats.maxInFlight, inFlight)
       onCopyPart?.(PartNumber)
       await tick()
-      const source = objects.get(CopySource)
+      // S3 wants the source URL-encoded.
+      const source = objects.get(decodeURIComponent(CopySource))
       if (!source) {
         inFlight -= 1
         throw failure('NoSuchKey', 404)
+      }
+      if (CopySourceIfMatch && quoted(source.etag) !== CopySourceIfMatch) {
+        inFlight -= 1
+        throw failure('PreconditionFailed', 412)
       }
       let size = source.size
       if (CopySourceRange) {
@@ -62,10 +67,15 @@ export const makeFakeS3 = ({ pageSize = 1000, onCopyPart } = {}) => {
       inFlight -= 1
       return { CopyPartResult: { ETag: quoted(upload.parts.get(PartNumber).etag) } }
     },
-    CompleteMultipartUploadCommand: async ({ Bucket, Key, UploadId, MultipartUpload, IfNoneMatch }) => {
+    CompleteMultipartUploadCommand: async ({ Bucket, Key, UploadId, MultipartUpload, IfNoneMatch, IfMatch }) => {
       const upload = uploads.get(UploadId)
       if (!upload) throw failure('NoSuchUpload', 404)
       if (IfNoneMatch === '*' && objects.has(at(Bucket, Key))) throw failure('PreconditionFailed', 412)
+      if (IfMatch) {
+        const current = objects.get(at(Bucket, Key))
+        if (!current) throw failure('NoSuchKey', 404)
+        if (quoted(current.etag) !== IfMatch) throw failure('PreconditionFailed', 412)
+      }
       const parts = MultipartUpload.Parts
       let size = 0
       const joined = []

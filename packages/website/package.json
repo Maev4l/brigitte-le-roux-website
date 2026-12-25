@@ -14,7 +14,8 @@
     "test:schema": "node --test src/lib/schema.test.mjs",
     "test:rules": "node --test src/content/rules.test.mjs",
     "test:cms-auth": "yarn build:cms-auth && node --test src/cms-auth/bundle.test.mjs",
-    "test:scripts": "node --test scripts/deploy.test.mjs"
+    "test:scripts": "node --test scripts/deploy.test.mjs scripts/upload-file.test.mjs",
+    "upload": "bash scripts/upload-file.sh"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.2",

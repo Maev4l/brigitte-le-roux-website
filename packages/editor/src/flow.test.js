@@ -9,14 +9,12 @@ const messages = (ids, failed = []) =>
     text: id,
     ...(failed.includes(id) && { failed: true }),
   }))
-const pub = (id, after) => ({ id, after, kind: 'publish' })
+const pub = (id, after) => ({ id, after })
 const published = (id) => ({ kind: 'published', publication: { id } })
 const ids = (state) => flowOf(state).map(({ id }) => id)
 
 describe('flowOf', () => {
   const draft = { kind: 'draft' }
-  const undo = { kind: 'undo' }
-  const restore = { kind: 'restore' }
   const afterA1 = [pub('p1', 'a1')]
 
   test.each([
@@ -31,10 +29,6 @@ describe('flowOf', () => {
     ['published in place of the named trace only', published('p2'), 'u1 a1', [], [pub('p1', 'a1'), pub('p2', 'a1')], 'u1 a1 p1 block'],
     ['published with an empty list', published('p1'), 'u1 a1', [], [], 'u1 a1 block'],
     ['published without a list', published('p1'), 'u1 a1', [], undefined, 'u1 a1 block'],
-    ['undo at the end', undo, 'u1 a1 u2 a2', [], afterA1, 'u1 a1 p1 u2 a2 block'],
-    ['undo above a request being answered', undo, 'u1 a1 u2 a2 u3', [], afterA1, 'u1 a1 p1 u2 a2 block u3'],
-    ['undo under a failed request', undo, 'u1 a1 u2', ['u2'], afterA1, 'u1 a1 p1 u2 block'],
-    ['restore after the traces', restore, 'u1 a1', [], [pub('p1', 'a1'), pub('p2', 'a1')], 'u1 a1 p1 p2 block'],
     ['no panel, a trace before the first message', null, 'u1 a1', [], [pub('p1', null)], 'p1 u1 a1'],
     ['no panel, a trace after an unknown message', null, 'u1 a1', [], [pub('p1', 'gone')], 'u1 a1 p1'],
   ])('%s', (_, panel, list, failed, publications, expected) => {
@@ -52,12 +46,12 @@ describe('flowOf', () => {
   })
 })
 
-const moment = (over) => ({ asked: 1, kind: 'draft', lastPublished: null, failed: false, publishing: false, ...over })
+const moment = (over) => ({ asked: 1, lastPublished: null, failed: false, publishing: false, ...over })
 
 test('momentOf keeps what decides of the scrolling and the focus', () => {
   const state = { messages: messages('u1 a1 u2'), publications: [pub('p1', 'a1'), pub('p2', 'a1')], panel: { kind: 'draft', error: 'failed' } }
-  expect(momentOf(state, 'publish')).toEqual({ asked: 2, kind: 'draft', lastPublished: 'p2', failed: true, publishing: true })
-  expect(momentOf({ messages: [], panel: null }, 'answer')).toEqual({ asked: 0, kind: null, lastPublished: null, failed: false, publishing: false })
+  expect(momentOf(state, 'publish')).toEqual({ asked: 2, lastPublished: 'p2', failed: true, publishing: true })
+  expect(momentOf({ messages: [], panel: null }, 'answer')).toEqual({ asked: 0, lastPublished: null, failed: false, publishing: false })
 })
 
 describe('goesToEnd', () => {
@@ -66,53 +60,57 @@ describe('goesToEnd', () => {
     ['the user sends a message', moment(), moment({ asked: 2 })],
     ['a publication starts', moment(), moment({ publishing: true })],
     ['a publication ends', moment({ publishing: true }), moment()],
-    ['something is published', moment(), moment({ kind: 'published', lastPublished: 'p1' })],
-    ['an undo is to confirm', moment({ kind: 'published' }), moment({ kind: 'undo' })],
-    ['a restore is to confirm', moment({ kind: 'published' }), moment({ kind: 'restore' })],
+    ['something is published', moment(), moment({ lastPublished: 'p1' })],
   ])('when %s', (_, before, now) => {
     expect(goesToEnd(before, now)).toBe(true)
   })
 
   test.each([
     ['a new answer', moment(), moment()],
-    ['a new draft', moment({ kind: null }), moment()],
-    ['an undo that is given up', moment({ kind: 'undo', lastPublished: 'p1' }), moment({ kind: 'published', lastPublished: 'p1' })],
     ['a failure alone', moment(), moment({ failed: true })],
-    ['an answer taking the last change out', moment({ lastPublished: 'p1' }), moment({ kind: 'published', lastPublished: 'p1' })],
   ])('not for %s', (_, before, now) => {
     expect(goesToEnd(before, now)).toBe(false)
   })
 })
 
+// The first change of a draft arrives with an answer: it must not pull the user from what they read.
+// Nor must an answer that takes the last change out, which brings the last publication back.
+test.each([
+  ['a draft that appears', null, { kind: 'draft' }],
+  ['a draft that goes away', { kind: 'draft' }, { kind: 'published', publication: { id: 'p1' } }],
+])('%s neither goes to the end nor takes the focus', (_, panelBefore, panel) => {
+  const publications = [pub('p1', 'a1')]
+  const before = momentOf({ messages: messages('u1 a1 u2'), publications, panel: panelBefore }, 'answer')
+  const now = momentOf({ messages: messages('u1 a1 u2 a2'), publications, panel }, null)
+  expect(goesToEnd(before, now)).toBe(false)
+  expect(focusesTitle(before, now)).toBe(false)
+})
+
 describe('focusesTitle', () => {
   test.each([
-    ['something is published', moment({ publishing: true }), moment({ kind: 'published', lastPublished: 'p1' })],
+    ['something is published', moment({ publishing: true }), moment({ lastPublished: 'p1' })],
     ['a failure appears', moment(), moment({ failed: true })],
     ['a new attempt fails again', moment({ failed: true, publishing: true }), moment({ failed: true })],
-  ])('even from the message box when %s', (_, before, now) => {
-    expect(focusesTitle(before, now, true)).toBe(true)
-    expect(focusesTitle(before, now, false)).toBe(true)
+  ])('when %s', (_, before, now) => {
+    expect(focusesTitle(before, now)).toBe(true)
   })
 
   test.each([
-    ['an undo is to confirm', moment({ kind: 'published' }), moment({ kind: 'undo' })],
-    ['a restore is to confirm', moment({ kind: null }), moment({ kind: 'restore' })],
-    ['an undo is given up', moment({ kind: 'undo' }), moment({ kind: 'published' })],
-    ['a restore gives way to a draft', moment({ kind: 'restore' }), moment()],
-  ])('only outside the message box when %s', (_, before, now) => {
-    expect(focusesTitle(before, now, false)).toBe(true)
-    expect(focusesTitle(before, now, true)).toBe(false)
-  })
-
-  test.each([
-    ['the page opens', null, moment({ kind: 'undo', failed: true })],
-    ['a first draft appears', moment({ kind: null }), moment()],
-    ['a draft follows a publication', moment({ kind: 'published', lastPublished: 'p1' }), moment({ lastPublished: 'p1' })],
-    ['an answer takes the last change out', moment({ lastPublished: 'p1' }), moment({ kind: 'published', lastPublished: 'p1' })],
-    ['an undo leaves no panel', moment({ kind: 'undo' }), moment({ kind: null })],
-    ['an old failure stays', moment({ failed: true }), moment({ failed: true })],
+    ['the page opens', null, moment({ failed: true })],
+    ['nothing changes', moment(), moment()],
+    ['a failure stays', moment({ failed: true }), moment({ failed: true })],
   ])('not when %s', (_, before, now) => {
-    expect(focusesTitle(before, now, false)).toBe(false)
-    expect(focusesTitle(before, now, true)).toBe(false)
+    expect(focusesTitle(before, now)).toBe(false)
   })
+})
+
+test('what is left of a publication stands where a draft does', () => {
+  const state = { messages: messages('u1 a1 u2'), publications: [], panel: { kind: 'unfinished' } }
+  expect(ids(state)).toEqual(['u1', 'a1', 'block', 'u2'])
+})
+
+test('the failure of what is left of a publication takes the focus', () => {
+  const state = { messages: messages('u1 a1'), publications: [], panel: { kind: 'unfinished', error: 'failed' } }
+  const before = momentOf({ ...state, panel: { kind: 'draft', error: null } }, 'publish')
+  expect(focusesTitle(before, momentOf(state, null))).toBe(true)
 })
